@@ -56,7 +56,7 @@ button.sec{background:transparent;color:var(--ink);border:1px solid var(--line)}
 .call-link{display:inline-block;margin:4px 0;font-weight:600;text-decoration:underline}
 #msg{min-height:1.2em;margin:6px 0;font-size:.95rem;font-weight:500}
 label.field{display:block;font-size:.85rem;color:var(--muted);margin-top:6px}
-.edit-box{margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)}
+.edit-box{display:none}
 .hide{display:none}
 a{color:inherit}
 .modal{position:fixed;inset:0;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;padding:12px;z-index:99}
@@ -127,7 +127,7 @@ a{color:inherit}
 <script>
 const API='https://script.google.com/macros/s/AKfycbypg18Ntvl4woKEJr7V8YyBS1LTAFomDMGhhnn2VgegbvGhrvP_0J_DtbPvJLE6USqomQ/exec';
 const METHODS=['Tiền mặt','QR','Chuyển khoản'];
-let U=null,orders=[],searchMode=false,editingCode='',lastGps=null,gpsInFlight=null;
+let U=null,orders=[],searchMode=false,lastGps=null,gpsInFlight=null;
 try{U=JSON.parse(localStorage.getItem('u'))}catch(e){}
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -323,7 +323,7 @@ async function saveOrderSuccess({code,phone,amount,method,gps}){
 }
 
 function logout(msg=''){
-  U=null;orders=[];searchMode=false;editingCode='';lastGps=null;gpsInFlight=null;
+  U=null;orders=[];searchMode=false;lastGps=null;gpsInFlight=null;
   localStorage.removeItem('u');
   $('pending').innerHTML='';
   $('gpsGate').classList.add('hide');
@@ -607,9 +607,8 @@ function render(){
     return String(o.time||o.createdAt||'').startsWith(selectedDay);
   }).slice().reverse();
 
-  // Dưới bảng thống kê: chỉ hiển thị hình thức thanh toán user đã chọn (KHÔNG hiện lại 3 nút chọn và KHÔNG hiện QR)
+  // Dưới bảng thống kê: chỉ hiển thị thông tin đơn và hình thức thanh toán đã chọn
   $('list').innerHTML=shown.map(o=>{
-    const isEditing=editingCode===o.code;
     const chosenMethod=o.method||'Chưa chọn';
     return `<div class="card" data-order="${esc(o.code)}">
       <div class="row">
@@ -621,68 +620,9 @@ function render(){
       <div><span class="method-pill">Hình thức thanh toán: ${esc(chosenMethod)}</span></div>
       ${o.phone?`<a class="call-link" href="tel:${esc(o.phone)}">Gọi người nhận: ${esc(o.phone)}</a>`:''}
       ${o.map?`<div class="muted"><a href="${esc(o.map)}" target="_blank" rel="noopener noreferrer">Xem vị trí GPS</a>${o.acc!==''&&o.acc!==undefined?` (±${esc(o.acc)}m)`:''}</div>`:''}
-      <button type="button" class="sec" data-toggle-edit="${esc(o.code)}" style="margin-top:6px;min-height:38px;padding:8px">${isEditing?'Đóng sửa':'Sửa thông tin đơn'}</button>
-      ${isEditing?`<div class="edit-box">
-        <label class="field">Mã vận đơn<input data-ef="code" value="${esc(o.code)}"></label>
-        <label class="field">SĐT người nhận<input data-ef="phone" inputmode="tel" value="${esc(o.phone)}"></label>
-        <label class="field">Tiền phải thu (VNĐ)<input data-ef="amount" inputmode="numeric" value="${esc(o.amount)}"></label>
-        <label class="field">Hình thức thanh toán
-          <select data-ef="method">
-            ${METHODS.map(m=>`<option value="${esc(m)}" ${o.method===m?'selected':''}>${esc(m)}</option>`).join('')}
-          </select>
-        </label>
-        <button type="button" data-save-edit="${esc(o.code)}">Lưu thay đổi</button>
-      </div>`:''}
     </div>`;
   }).join('')||'<p class="muted">Chưa có đơn nào trong ngày này. Chọn ảnh ở trên để thêm đơn.</p>';
 }
-
-$('list').addEventListener('click',e=>{
-  const toggleEdit=e.target.closest('[data-toggle-edit]');
-  if(toggleEdit){
-    const c=toggleEdit.getAttribute('data-toggle-edit');
-    editingCode=editingCode===c?'':c;
-    render();
-    return;
-  }
-
-  const saveEdit=e.target.closest('[data-save-edit]');
-  if(saveEdit){
-    const origCode=saveEdit.getAttribute('data-save-edit');
-    const card=saveEdit.closest('.card');
-    const code=card.querySelector('[data-ef="code"]').value.trim();
-    const phone=card.querySelector('[data-ef="phone"]').value.trim();
-    const cleanedAmt=card.querySelector('[data-ef="amount"]').value.trim().replace(/[.,đ₫\s]/gi,'');
-    const method=card.querySelector('[data-ef="method"]').value;
-    if(!code){alert('Nhập mã vận đơn');return;}
-    if(!phone||phone.includes('*')){alert('Nhập đủ SĐT người nhận');return;}
-    if(cleanedAmt===''||!/^\d+$/.test(cleanedAmt)){alert('Nhập tiền phải thu bằng số nguyên');return;}
-    const cur=orders.find(x=>x.code===origCode);
-    saveEdit.disabled=true;saveEdit.textContent='Đang lưu...';
-    const gpsPromise=(cur&&cur.status!=='Thành công')?requestHighAccuracyGps(false):Promise.resolve(null);
-    gpsPromise
-      .then(gps=>{
-        const payload={origCode,code,phone,amount:cleanedAmt,method};
-        if(gps){payload.lat=gps.lat;payload.lng=gps.lng;payload.acc=gps.acc;}
-        return api('update',payload).catch(ex=>{
-          if(cur&&cur.status!=='Thành công'&&/không hợp lệ/i.test(ex.message)&&gps){
-            return api('done',{code:origCode,method,lat:gps.lat,lng:gps.lng,acc:gps.acc});
-          }
-          throw ex;
-        });
-      })
-      .then(()=>{
-        editingCode='';
-        say('Đã cập nhật đơn '+code.toUpperCase());
-        return load();
-      })
-      .catch(ex=>{
-        if(ex.authError){logout(ex.message);return;}
-        alert(ex.message);
-        saveEdit.disabled=false;saveEdit.textContent='Lưu thay đổi';
-      });
-  }
-});
 
 if(U&&U.name&&U.pin) start();
 </script></body></html>
