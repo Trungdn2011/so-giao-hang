@@ -1,0 +1,27 @@
+# Bảo vệ tuyệt đối không commit bí mật, ảnh đơn hàng và dữ liệu khách
+.env
+.env.*
+*.key
+.clasprc.json
+.clasp.json
+
+# Ảnh đơn hàng và dữ liệu test thực tế
+*.jpg
+*.jpeg
+*.png
+*.webp
+*.heic
+*.heif
+*.pdf
+*.csv
+*.xlsx
+samples/
+test-images/
+test_data/
+secrets/
+
+# Hệ thống & tạm
+.DS_Store
+Thumbs.db
+node_modules/
+*.log
