@@ -14,11 +14,14 @@ button:hover:not(:disabled){background:var(--go-hover)}
 button:disabled{opacity:.6;cursor:not-allowed}
 button.sec{background:transparent;color:var(--ink);border:1px solid var(--line)}
 .bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
-.bar button{width:auto;padding:8px 12px;min-height:38px;font-size:.9rem}
+.bar button{width:auto;padding:8px 12px;min-height:38px;font-size:.9rem;flex-shrink:0}
 .who{font-weight:600}
 .muted{color:var(--muted);font-size:.9rem}
-.gps-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--card);margin-bottom:8px;font-size:.88rem}
-.gps-bar button{width:auto;min-height:34px;padding:6px 12px;margin:0;font-size:.85rem}
+.gps-box{border:1px solid var(--warn);border-radius:12px;background:var(--card);padding:10px 12px;margin-bottom:8px}
+.gps-box.ready{border-color:var(--go)}
+.gps-row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.gps-row button{width:auto;min-height:36px;padding:6px 14px;margin:0;font-size:.88rem;flex-shrink:0}
+.gps-hint{font-size:.82rem;color:var(--muted);margin-top:6px;line-height:1.4}
 .method-bar{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:6px 0}
 .m-btn{background:var(--go);color:#fff;border:0;padding:11px 6px;min-height:44px;font-size:.92rem;font-weight:600;margin:0}
 .m-btn:hover:not(:disabled){background:var(--go-hover)}
@@ -26,15 +29,16 @@ button.sec{background:transparent;color:var(--ink);border:1px solid var(--line)}
 .upload-btn input{display:none}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0}
 .card-top{display:flex;gap:10px;align-items:flex-start;margin-bottom:6px}
-.thumb{width:68px;height:86px;object-fit:cover;border-radius:8px;border:1px solid var(--line);cursor:zoom-in;flex-shrink:0;background:#000}
-.card-meta{flex:1;min-width:0}
+.card-top button{width:auto;min-height:34px;padding:6px 12px;margin:0;font-size:.85rem;flex-shrink:0}
+.thumb{width:64px;height:82px;object-fit:cover;border-radius:8px;border:1px solid var(--line);cursor:zoom-in;flex-shrink:0;background:#000}
+.card-meta{flex:1;min-width:0;word-break:break-word}
 .ok-txt{color:var(--go);font-size:.9rem;font-weight:600}
 .err-txt{color:var(--danger);font-size:.9rem;font-weight:600}
 .warn-txt{color:var(--warn);font-size:.88rem}
 .row{display:flex;gap:8px;align-items:center}
 .row>*{flex:1}
 .row .fit{flex:0 0 auto;width:auto}
-.money{font-size:1.45rem;font-weight:700;letter-spacing:-.01em}
+.money{font-size:1.4rem;font-weight:700;letter-spacing:-.01em}
 .badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:.82rem;font-weight:600;background:var(--chip)}
 .badge.ok{background:var(--go);color:#fff}
 #total{border:2px solid var(--go);border-radius:12px;padding:12px;background:var(--card);margin:8px 0}
@@ -72,9 +76,12 @@ a{color:inherit}
     <button class="sec" onclick="logout()">Đăng xuất</button>
   </div>
 
-  <div class="gps-bar">
-    <span id="gpsTxt" class="muted">GPS: bấm để bật định vị</span>
-    <button type="button" id="btnGps" onclick="requestGpsNow()">Bật GPS</button>
+  <div id="gpsBox" class="gps-box">
+    <div class="gps-row">
+      <span id="gpsTxt" class="warn-txt">Chưa bật GPS — Bấm "Bật GPS" để cho phép định vị chính xác</span>
+      <button type="button" id="btnGps" onclick="requestGpsNow()">Bật GPS</button>
+    </div>
+    <div id="gpsHint" class="gps-hint">Bắt buộc bật GPS (Vị trí chính xác) trên điện thoại để lưu tọa độ khi giao hàng.</div>
   </div>
 
   <label class="upload-btn">
@@ -104,7 +111,7 @@ a{color:inherit}
 <script>
 const API='https://script.google.com/macros/s/AKfycbypg18Ntvl4woKEJr7V8YyBS1LTAFomDMGhhnn2VgegbvGhrvP_0J_DtbPvJLE6USqomQ/exec';
 const METHODS=['Tiền mặt','QR','Chuyển khoản'];
-let U=null,orders=[],searchMode=false,editingCode='',lastGps=null;
+let U=null,orders=[],searchMode=false,editingCode='',lastGps=null,gpsInFlight=null;
 try{U=JSON.parse(localStorage.getItem('u'))}catch(e){}
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -160,70 +167,96 @@ async function api(action,data={}){
   return r;
 }
 
-function setGpsStatus(text,cls='muted'){
-  const el=$('gpsTxt');
-  if(el){el.textContent=text;el.className=cls;}
+function setGpsUI(ready,text,cls,hint=''){
+  const box=$('gpsBox'), t=$('gpsTxt'), h=$('gpsHint'), b=$('btnGps');
+  if(box) box.className='gps-box'+(ready?' ready':'');
+  if(t){t.textContent=text;t.className=cls;}
+  if(h){h.textContent=hint;h.className=hint?'gps-hint':'hide';}
+  if(b&&!b.disabled) b.textContent=ready?'Cập nhật GPS':'Bật GPS';
 }
 
-function readPositionOnce(opts){
+function gpsGuideMsg(){
+  const isIOS=/iPhone|iPad|iPod/i.test(navigator.userAgent||'');
+  if(isIOS){
+    return 'Trên iPhone: mở Cài đặt > Quyền riêng tư & Bảo mật > Dịch vụ định vị → bật Dịch vụ định vị, chọn trình duyệt đang dùng (Safari/Chrome) → chọn "Khi dùng ứng dụng" và bật "Vị trí chính xác", rồi quay lại bấm "Bật GPS".';
+  }
+  return 'Trên Android: bật Vị trí (GPS) trên thanh trạng thái, bấm biểu tượng ổ khóa cạnh địa chỉ web → Quyền → Vị trí → Cho phép, rồi bấm "Bật GPS".';
+}
+
+// Gọi geolocation đồng bộ kèm hard setTimeout chống treo vĩnh viễn trên iOS WebKit
+function readPositionWithHardTimeout(opts,hardMs){
   return new Promise((resolve,reject)=>{
-    navigator.geolocation.getCurrentPosition(p=>{
-      const {latitude:lat,longitude:lng,accuracy:acc}=p.coords||{};
-      if(!Number.isFinite(lat)||!Number.isFinite(lng)||(lat===0&&lng===0)){
-        reject({code:2,message:'Tọa độ GPS không hợp lệ'});
-        return;
-      }
-      resolve({lat,lng,acc:Number.isFinite(acc)?Math.round(acc):0,ts:Date.now()});
-    },err=>reject(err),opts);
+    let settled=false;
+    const done=(ok,val)=>{
+      if(settled) return;
+      settled=true;
+      clearTimeout(timer);
+      ok?resolve(val):reject(val);
+    };
+    const timer=setTimeout(()=>done(false,{code:3,hardTimeout:true}),hardMs);
+    try{
+      navigator.geolocation.getCurrentPosition(p=>{
+        const {latitude:lat,longitude:lng,accuracy:acc}=p.coords||{};
+        if(!Number.isFinite(lat)||!Number.isFinite(lng)||(lat===0&&lng===0)){
+          done(false,{code:2});
+          return;
+        }
+        done(true,{lat,lng,acc:Number.isFinite(acc)?Math.round(acc):0,ts:Date.now()});
+      },err=>done(false,err||{code:2}),opts);
+    }catch(ex){
+      done(false,{code:2,message:ex.message});
+    }
   });
 }
 
-// Lấy GPS nhanh trên điện thoại: thử độ chính xác cao 6s, nếu đang trong nhà tự chuyển sang Wi-Fi/4G
-async function getGps(forceFresh=false){
+// Bắt buộc GPS chính xác cao (enableHighAccuracy: true, maximumAge: 0)
+function requestHighAccuracyGps(forceFresh=false){
   if(!navigator.geolocation){
-    throw new Error('Trình duyệt không hỗ trợ GPS hoặc chưa mở bằng HTTPS.');
+    const e=new Error('Trình duyệt không hỗ trợ GPS hoặc chưa mở bằng HTTPS.');
+    setGpsUI(false,e.message,'err-txt','');
+    return Promise.reject(e);
   }
-  if(!forceFresh&&lastGps&&(Date.now()-lastGps.ts)<120000){
-    return lastGps;
+  if(!forceFresh&&lastGps&&(Date.now()-lastGps.ts)<60000){
+    return Promise.resolve(lastGps);
   }
-  try{
-    const g=await readPositionOnce({enableHighAccuracy:true,timeout:6000,maximumAge:60000});
-    lastGps=g;
-    setGpsStatus(`GPS đã sẵn sàng (±${g.acc}m)`,'ok-txt');
-    return g;
-  }catch(err){
-    if(err&&err.code===1){
-      setGpsStatus('GPS bị chặn quyền vị trí','err-txt');
-      throw new Error('Điện thoại đang chặn quyền Vị trí. Vào Cài đặt > Quyền riêng tư > Dịch vụ định vị (hoặc biểu tượng ổ khóa trên trình duyệt) bật Cho phép vị trí cho trang này rồi bấm "Bật GPS".');
-    }
-    try{
-      const g2=await readPositionOnce({enableHighAccuracy:false,timeout:10000,maximumAge:120000});
-      lastGps=g2;
-      setGpsStatus(`GPS đã sẵn sàng (±${g2.acc}m)`,'ok-txt');
-      return g2;
-    }catch(err2){
-      setGpsStatus('Chưa lấy được GPS','err-txt');
-      if(err2&&err2.code===1){
-        throw new Error('Điện thoại đang chặn quyền Vị trí. Hãy bật quyền Vị trí cho trình duyệt rồi thử lại.');
+  if(gpsInFlight) return gpsInFlight;
+
+  const btn=$('btnGps');
+  if(btn){btn.disabled=true;btn.textContent='Đang lấy...';}
+  setGpsUI(false,'Đang xin quyền & định vị GPS chính xác...','muted','Nếu hiện hộp thoại hỏi quyền Vị trí trên điện thoại, hãy bấm "Cho phép".');
+
+  // Gọi đồng bộ ngay trong click handler để iPhone/Android bật popup xin quyền
+  const p=readPositionWithHardTimeout({enableHighAccuracy:true,timeout:12000,maximumAge:0},13500)
+    .then(g=>{
+      lastGps=g;
+      if(btn){btn.disabled=false;btn.textContent='Cập nhật GPS';}
+      setGpsUI(true,`GPS chính xác đã sẵn sàng (±${g.acc}m)`,'ok-txt',`${g.lat.toFixed(6)}, ${g.lng.toFixed(6)}`);
+      return g;
+    })
+    .catch(err=>{
+      if(btn){btn.disabled=false;btn.textContent='Bật GPS';}
+      const guide=gpsGuideMsg();
+      let msg;
+      if(err&&err.code===1){
+        msg='Điện thoại đang chặn quyền GPS. '+guide;
+        setGpsUI(false,'GPS đang bị từ chối quyền','err-txt',guide);
+      }else if(err&&err.code===3){
+        msg='Không nhận được tín hiệu GPS chính xác (quá thời gian chờ). Hãy kiểm tra máy đã bật GPS/Dịch vụ định vị và đứng gần cửa sổ/ngoài trời rồi bấm "Bật GPS". '+guide;
+        setGpsUI(false,'Chưa bắt được GPS chính xác','err-txt',guide);
+      }else{
+        msg='Điện thoại chưa bật GPS hoặc không lấy được vị trí chính xác. '+guide;
+        setGpsUI(false,'Chưa bật GPS trên điện thoại','err-txt',guide);
       }
-      throw new Error('Chưa lấy được vị trí GPS trên điện thoại. Hãy bật Dịch vụ định vị (Location/GPS) của máy rồi bấm "Bật GPS".');
-    }
-  }
+      throw new Error(msg);
+    })
+    .finally(()=>{gpsInFlight=null;});
+
+  gpsInFlight=p;
+  return p;
 }
 
-async function requestGpsNow(){
-  const btn=$('btnGps');
-  btn.disabled=true;btn.textContent='Đang lấy...';
-  setGpsStatus('Đang xin quyền & lấy GPS...','muted');
-  try{
-    await getGps(true);
-    btn.textContent='Làm mới GPS';
-  }catch(e){
-    alert(e.message);
-    btn.textContent='Bật GPS';
-  }finally{
-    btn.disabled=false;
-  }
+function requestGpsNow(){
+  requestHighAccuracyGps(true).catch(e=>alert(e.message));
 }
 
 // Lưu thẳng Thành công (tương thích cả Code.gs cũ nếu chưa bấm triển khai bản mới)
@@ -239,7 +272,7 @@ async function saveOrderSuccess({code,phone,amount,method,gps}){
 }
 
 function logout(msg=''){
-  U=null;orders=[];searchMode=false;editingCode='';lastGps=null;
+  U=null;orders=[];searchMode=false;editingCode='';lastGps=null;gpsInFlight=null;
   localStorage.removeItem('u');
   $('pending').innerHTML='';
   $('app').className='hide';
@@ -281,9 +314,15 @@ function start(){
   $('app').className='';
   updateUserHeader();
   load();
-  // Tự kiểm tra quyền GPS nhẹ lúc mở app để lấy sẵn tọa độ nếu đã từng cấp quyền
-  if(navigator.geolocation){
-    getGps(false).then(()=>{$('btnGps').textContent='Làm mới GPS';}).catch(()=>{});
+  // Chỉ kiểm tra trạng thái quyền (không gọi GPS ngầm tránh treo iOS WebKit)
+  if(navigator.permissions&&navigator.permissions.query){
+    navigator.permissions.query({name:'geolocation'}).then(st=>{
+      if(st.state==='granted'){
+        requestHighAccuracyGps(false).catch(()=>{});
+      }else if(st.state==='denied'){
+        setGpsUI(false,'GPS đang bị chặn quyền','err-txt',gpsGuideMsg());
+      }
+    }).catch(()=>{});
   }
 }
 
@@ -388,7 +427,7 @@ async function upload(input){
   input.value='';
 }
 
-// Thẻ đơn vừa đọc từ ảnh: chọn hình thức thanh toán 1 lần là tự động lưu luôn (kèm giờ & GPS)
+// Thẻ đơn vừa đọc từ ảnh: hiện QR dưới ô mã vận đơn; bấm chọn hình thức thanh toán 1 lần là tự lấy GPS chính xác & lưu luôn
 function addOrderCard(d,previewUrl,fileName,err=''){
   const el=document.createElement('div');
   el.className='card';
@@ -407,7 +446,7 @@ function addOrderCard(d,previewUrl,fileName,err=''){
         ${noteHtml}
         <div class="muted" data-status>Chọn hình thức thanh toán bên dưới để tự lưu</div>
       </div>
-      <button type="button" class="sec fit" data-act="drop" style="padding:6px 10px;min-height:34px;font-size:.85rem">Bỏ</button>
+      <button type="button" class="sec" data-act="drop">Bỏ</button>
     </div>
     <label class="field">Mã vận đơn
       <input data-f="code" placeholder="VD: NVS123456789" value="${esc(d.code??'')}">
@@ -422,7 +461,7 @@ function addOrderCard(d,previewUrl,fileName,err=''){
     <label class="field">Tiền phải thu (VNĐ) <b data-amt-preview></b>
       <input data-f="amount" inputmode="numeric" placeholder="0 nếu không thu" value="${esc(d.amount??'')}">
     </label>
-    <label class="field">Chọn hình thức thanh toán (bấm là tự lưu kèm giờ &amp; GPS)</label>
+    <label class="field">Chọn hình thức thanh toán (bấm là tự lưu kèm giờ &amp; GPS chính xác)</label>
     <div class="method-bar" data-mbar>
       ${METHODS.map(m=>`<button type="button" class="m-btn" data-pick="${esc(m)}">${esc(m)}</button>`).join('')}
     </div>`;
@@ -454,8 +493,8 @@ function addOrderCard(d,previewUrl,fileName,err=''){
   if(thumb) thumb.onclick=()=>openPreview(previewUrl);
   el.querySelector('[data-act="drop"]').onclick=cleanup;
 
-  // Bấm 1 trong 3 hình thức thanh toán -> tự lấy GPS & lưu thẳng Thành công
-  el.querySelector('[data-mbar]').addEventListener('click',async e=>{
+  // Bấm 1 trong 3 hình thức thanh toán -> gọi GPS chính xác đồng bộ ngay trong click & tự lưu
+  el.querySelector('[data-mbar]').addEventListener('click',e=>{
     const btn=e.target.closest('[data-pick]');
     if(!btn) return;
     const method=btn.getAttribute('data-pick');
@@ -469,20 +508,23 @@ function addOrderCard(d,previewUrl,fileName,err=''){
     const btns=[...el.querySelectorAll('[data-pick]')];
     btns.forEach(x=>x.disabled=true);
     statusEl.className='muted';
-    statusEl.textContent='Đang lấy GPS & tự lưu ('+method+')...';
-    try{
-      const gps=await getGps(false);
-      await saveOrderSuccess({code,phone,amount:cleanedAmt,method,gps});
-      cleanup();
-      say('Đã lưu thành công đơn '+code.toUpperCase()+' · '+method);
-      load();
-    }catch(ex){
-      if(ex.authError){logout(ex.message);return;}
-      statusEl.className='err-txt';
-      statusEl.textContent=ex.message;
-      alert(ex.message);
-      btns.forEach(x=>x.disabled=false);
-    }
+    statusEl.textContent='Đang bắt GPS chính xác & lưu ('+method+')...';
+
+    // Gọi trực tiếp requestHighAccuracyGps (không qua await trước) để giữ user gesture trên iOS
+    requestHighAccuracyGps(false)
+      .then(gps=>saveOrderSuccess({code,phone,amount:cleanedAmt,method,gps}))
+      .then(()=>{
+        cleanup();
+        say('Đã lưu thành công đơn '+code.toUpperCase()+' · '+method);
+        load();
+      })
+      .catch(ex=>{
+        if(ex.authError){logout(ex.message);return;}
+        statusEl.className='err-txt';
+        statusEl.textContent=ex.message;
+        alert(ex.message);
+        btns.forEach(x=>x.disabled=false);
+      });
   });
 
   $('pending').prepend(el);
@@ -522,6 +564,7 @@ function render(){
     return String(o.time||o.createdAt||'').startsWith(selectedDay);
   }).slice().reverse();
 
+  // Danh sách đơn đã lưu hiển thị gọn gàng, KHÔNG hiện mã QR
   $('list').innerHTML=shown.map(o=>{
     const isEditing=editingCode===o.code;
     const hasMethod=Boolean(o.method&&o.status==='Thành công');
@@ -529,10 +572,6 @@ function render(){
       <div class="row">
         <b>${esc(o.code)}</b>
         ${hasMethod?`<span class="fit"><span class="badge ok">${esc(o.method)}</span></span>`:''}
-      </div>
-      <div class="qr-wrap">
-        <div class="qr-canvas" data-order-qr="${esc(o.code)}"></div>
-        <div class="qr-code-txt">${esc(o.code)}</div>
       </div>
       <div class="money">${vnd(o.amount)}</div>
       <div class="muted">${esc(o.shipper)}${o.time?' · '+esc(o.time):''}</div>
@@ -556,42 +595,34 @@ function render(){
       </div>`:''}
     </div>`;
   }).join('')||'<p class="muted">Chưa có đơn nào trong ngày này. Chọn ảnh ở trên để thêm đơn.</p>';
-
-  document.querySelectorAll('#list [data-order-qr]').forEach(el=>{
-    renderQrInto(el,el.getAttribute('data-order-qr'),144);
-  });
 }
 
-$('list').addEventListener('click',async e=>{
+$('list').addEventListener('click',e=>{
   const mBtn=e.target.closest('[data-set-method]');
   if(mBtn){
     const code=mBtn.getAttribute('data-code');
     const method=mBtn.getAttribute('data-set-method');
     const cur=orders.find(x=>x.code===code);
     mBtn.disabled=true;
-    say('Đang lấy GPS & lưu đơn '+code+' ('+method+')...');
-    try{
-      const gps=await getGps(false);
-      await api('update',{origCode:code,method,lat:gps.lat,lng:gps.lng,acc:gps.acc});
-      say('Đã lưu '+code+' · '+method);
-      await load();
-    }catch(ex){
-      if(ex.authError){logout(ex.message);return;}
-      if(cur&&cur.status!=='Thành công'&&/không hợp lệ/i.test(ex.message)){
-        try{
-          const gps=await getGps(false);
-          await api('done',{code,method,lat:gps.lat,lng:gps.lng,acc:gps.acc});
-          say('Đã lưu '+code+' · '+method);
-          await load();
-          return;
-        }catch(ex2){alert(ex2.message);say(ex2.message,true);}
-      }else{
+    say('Đang bắt GPS chính xác & lưu đơn '+code+' ('+method+')...');
+    requestHighAccuracyGps(false)
+      .then(gps=>api('update',{origCode:code,method,lat:gps.lat,lng:gps.lng,acc:gps.acc})
+        .catch(ex=>{
+          if(cur&&cur.status!=='Thành công'&&/không hợp lệ/i.test(ex.message)){
+            return api('done',{code,method,lat:gps.lat,lng:gps.lng,acc:gps.acc});
+          }
+          throw ex;
+        }))
+      .then(()=>{
+        say('Đã lưu '+code+' · '+method);
+        return load();
+      })
+      .catch(ex=>{
+        if(ex.authError){logout(ex.message);return;}
         alert(ex.message);
         say(ex.message,true);
-      }
-    }finally{
-      mBtn.disabled=false;
-    }
+      })
+      .finally(()=>{mBtn.disabled=false;});
     return;
   }
 
@@ -616,21 +647,23 @@ $('list').addEventListener('click',async e=>{
     if(cleanedAmt===''||!/^\d+$/.test(cleanedAmt)){alert('Nhập tiền phải thu bằng số nguyên');return;}
     const cur=orders.find(x=>x.code===origCode);
     saveEdit.disabled=true;saveEdit.textContent='Đang lưu...';
-    try{
-      let payload={origCode,code,phone,amount:cleanedAmt,method};
-      if(cur&&cur.status!=='Thành công'){
-        const gps=await getGps(false);
-        payload={...payload,lat:gps.lat,lng:gps.lng,acc:gps.acc};
-      }
-      await api('update',payload);
-      editingCode='';
-      say('Đã cập nhật đơn '+code.toUpperCase());
-      await load();
-    }catch(ex){
-      if(ex.authError){logout(ex.message);return;}
-      alert(ex.message);
-      saveEdit.disabled=false;saveEdit.textContent='Lưu thay đổi';
-    }
+    const gpsPromise=(cur&&cur.status!=='Thành công')?requestHighAccuracyGps(false):Promise.resolve(null);
+    gpsPromise
+      .then(gps=>{
+        const payload={origCode,code,phone,amount:cleanedAmt,method};
+        if(gps){payload.lat=gps.lat;payload.lng=gps.lng;payload.acc=gps.acc;}
+        return api('update',payload);
+      })
+      .then(()=>{
+        editingCode='';
+        say('Đã cập nhật đơn '+code.toUpperCase());
+        return load();
+      })
+      .catch(ex=>{
+        if(ex.authError){logout(ex.message);return;}
+        alert(ex.message);
+        saveEdit.disabled=false;saveEdit.textContent='Lưu thay đổi';
+      });
   }
 });
 
