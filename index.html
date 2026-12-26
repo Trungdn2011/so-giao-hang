@@ -118,6 +118,7 @@ a{color:inherit}
     <p id="gateMsg" class="muted">Ứng dụng cần bật GPS (Vị trí chính xác) để lưu tọa độ khi giao hàng.</p>
     <p id="gateGuide" class="gps-hint"></p>
     <button type="button" id="btnGateGps" onclick="requestGpsFromGate()">Bật &amp; Cho phép GPS</button>
+    <a id="btnOpenSettings" class="hide" href="intent:#Intent;action=android.settings.LOCATION_SOURCE_SETTINGS;end" style="display:block;text-align:center;margin-top:8px;padding:11px 12px;border-radius:10px;border:1px solid var(--line);text-decoration:none;font-weight:600">Mở Cài đặt GPS của điện thoại</a>
   </div>
 </div>
 
@@ -182,12 +183,14 @@ async function api(action,data={}){
   return r;
 }
 
+function isAndroidDevice(){return /Android/i.test(navigator.userAgent||'');}
+
 function gpsGuideMsg(){
   const isIOS=/iPhone|iPad|iPod/i.test(navigator.userAgent||'');
   if(isIOS){
-    return 'Trên iPhone: vào Cài đặt > Quyền riêng tư & Bảo mật > Dịch vụ định vị → bật Dịch vụ định vị, chọn Safari/Chrome → "Khi dùng ứng dụng" và bật "Vị trí chính xác", rồi bấm lại nút bên dưới.';
+    return 'Trên iPhone (Apple không cho trang web tự mở ứng dụng Cài đặt): mở Cài đặt > Quyền riêng tư & Bảo mật > Dịch vụ định vị → bật Dịch vụ định vị, chọn trình duyệt đang dùng (Chrome/Safari) → "Khi dùng ứng dụng" và bật "Vị trí chính xác", sau đó quay lại đây app sẽ tự nhận GPS.';
   }
-  return 'Trên Android: bật Vị trí (GPS) của điện thoại, chạm biểu tượng ổ khóa trên thanh địa chỉ → Quyền → Vị trí → Cho phép, rồi bấm lại nút bên dưới.';
+  return 'Trên Android: bấm nút "Mở Cài đặt GPS của điện thoại" bên dưới để bật Vị trí, và kiểm tra biểu tượng ổ khóa trên thanh địa chỉ > Quyền > Vị trí > Cho phép, rồi quay lại đây.';
 }
 
 function setGpsUI(ready,text,cls,hint=''){
@@ -205,8 +208,17 @@ function showGpsGate(msg,guide=''){
   $('gateMsg').textContent=msg;
   $('gateMsg').className=guide?'err-txt':'muted';
   $('gateGuide').textContent=guide||gpsGuideMsg();
+  const sBtn=$('btnOpenSettings');
+  if(sBtn) sBtn.className=isAndroidDevice()?'':'hide';
   $('gpsGate').classList.remove('hide');
 }
+
+// Khi người dùng đi bật GPS trong Cài đặt điện thoại rồi quay lại app -> tự kiểm tra GPS ngay
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState==='visible'&&U&&!lastGps&&!$('gpsGate').classList.contains('hide')){
+    requestHighAccuracyGps(true).catch(()=>{});
+  }
+});
 
 // Gọi geolocation đồng bộ kèm hard setTimeout chống treo vĩnh viễn trên iOS WebKit
 function readPositionWithHardTimeout(opts,hardMs){
