@@ -39,6 +39,6 @@
 ## 3. Cách sử dụng hằng ngày
 
 - **Đăng nhập**: nhập Tên và PIN. Sai quá 5 lần sẽ tạm khóa 10 phút.
-- **Thêm đơn từ ảnh chụp**: bấm **+ Thêm đơn từ ảnh chụp**, chọn 1 hoặc nhiều ảnh đơn hàng. App tự đọc mã vận đơn, SĐT người nhận và tiền phải thu, hiển thị thẻ nháp kèm ảnh nhỏ (bấm ảnh để phóng to đối chiếu). Sửa lại nếu cần rồi bấm **Lưu đơn**. Mã trùng sẽ bị từ chối.
-- **Xem QR & Giao hàng**: bấm vào một đơn để hiện **QR của mã vận đơn** và nút gọi người nhận. Khi giao xong, chọn hình thức thu (**QR**, **Tiền mặt**, **Chuyển khoản** — chỉ ghi nhận, không tạo QR thanh toán) rồi bấm **Giao thành công**. App bắt buộc lấy được GPS mới cho hoàn tất.
+- **Tải ảnh đơn giao thành công (tự lưu)**: chọn sẵn **Hình thức thu mặc định** (**Tiền mặt**, **QR**, **Chuyển khoản** — chỉ ghi lại, không tạo QR thanh toán), rồi bấm **+ Chọn ảnh đơn giao thành công**. App lấy GPS (bắt buộc có GPS mới cho lưu), đọc 1 hoặc nhiều ảnh và **tự động lưu thẳng** vào Google Sheet ở trạng thái **Thành công** (chặn trùng mã).
+- **Xem QR, đổi hình thức thu & sửa thông tin**: mã **QR của mã vận đơn** hiện trực tiếp ngay dưới mã vận đơn. Trên mỗi thẻ đơn đều có 3 nút **QR / Tiền mặt / Chuyển khoản** (bấm 1 chạm để đổi và tự cập nhật lên Sheet) và cho phép sửa mã/SĐT/tiền nếu ảnh đọc thiếu hoặc nhầm.
 - **Đối soát cuối ngày**: chọn **Ngày đối soát** để xem tổng số đơn thành công, tổng tiền, tách theo hình thức thu và tách theo từng shipper. Quản lý xem được cả nhóm, shipper chỉ xem đơn của mình.

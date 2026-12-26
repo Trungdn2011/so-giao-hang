@@ -1,747 +1,693 @@
-<!doctype html>
-<html lang="vi">
+<!doctype html><html lang="vi"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sổ giao hàng</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<style>
+:root{color-scheme:light dark;--bg:#eef1ee;--card:#fff;--ink:#17231d;--muted:#526158;--go:#0b6b47;--go-hover:#085437;--warn:#b45309;--danger:#b91c1c;--line:#c5cec8;--chip:#e2ece6}
+@media(prefers-color-scheme:dark){:root{--bg:#121815;--card:#1c2520;--ink:#e8efe9;--muted:#9fb0a5;--go:#15855a;--go-hover:#106d49;--warn:#f59e0b;--danger:#ef4444;--line:#3a473f;--chip:#26342d}}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:520px;padding:12px 12px 36px;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,sans-serif}
+h2{margin:6px 0 12px;font-size:1.35rem}
+input,button,select{font:inherit;width:100%;padding:12px;margin:4px 0;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+button{background:var(--go);color:#fff;border:0;font-weight:600;cursor:pointer;min-height:44px}
+button:hover:not(:disabled){background:var(--go-hover)}
+button:disabled{opacity:.6;cursor:not-allowed}
+button.sec{background:transparent;color:var(--ink);border:1px solid var(--line)}
+button.danger{background:transparent;color:var(--danger);border:1px solid var(--danger)}
+.bar{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.bar button{width:auto;padding:8px 12px;min-height:38px;font-size:.9rem}
+.who{font-weight:600}
+.muted{color:var(--muted);font-size:.9rem}
+.method-bar{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:6px 0}
+.m-btn{background:var(--card);color:var(--ink);border:1px solid var(--line);padding:10px 6px;min-height:42px;font-size:.92rem;font-weight:600;margin:0}
+.m-btn.active{background:var(--go);color:#fff;border-color:var(--go)}
+.upload-btn{display:block;text-align:center;padding:14px 12px;border-radius:10px;background:var(--go);color:#fff;font-weight:600;cursor:pointer;margin:8px 0 6px}
+.upload-btn input{display:none}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0}
+.card-top{display:flex;gap:10px;align-items:flex-start;margin-bottom:6px}
+.thumb{width:68px;height:86px;object-fit:cover;border-radius:8px;border:1px solid var(--line);cursor:zoom-in;flex-shrink:0;background:#000}
+.card-meta{flex:1;min-width:0}
+.ok-txt{color:var(--go);font-size:.9rem;font-weight:600}
+.err-txt{color:var(--danger);font-size:.9rem;font-weight:600}
+.warn-txt{color:var(--warn);font-size:.88rem}
+.row{display:flex;gap:8px;align-items:center}
+.row>*{flex:1}
+.row .fit{flex:0 0 auto;width:auto}
+.money{font-size:1.45rem;font-weight:700;letter-spacing:-.01em}
+.badge{display:inline-block;padding:2px 8px;border-radius:999px;font-size:.82rem;font-weight:600;background:var(--chip)}
+.badge.ok{background:var(--go);color:#fff}
+#total{border:2px solid var(--go);border-radius:12px;padding:12px;background:var(--card);margin:8px 0}
+#total hr{border:0;border-top:1px dashed var(--line);margin:8px 0}
+.stat-line{display:flex;justify-content:space-between;gap:8px;padding:2px 0}
+.sub-line{font-size:.86rem;color:var(--muted);margin:0 0 6px}
+.qr-wrap{background:#fff;color:#111;padding:10px;border-radius:10px;width:fit-content;margin:8px auto 10px;text-align:center;border:1px solid var(--line)}
+.qr-canvas{display:flex;justify-content:center}
+.qr-code-txt{margin-top:6px;font-family:ui-monospace,monospace;font-weight:700;font-size:.88rem;word-break:break-all}
+.call-link{display:inline-block;margin:4px 0;font-weight:600;text-decoration:underline}
+#msg{min-height:1.2em;margin:6px 0;font-size:.95rem;font-weight:500}
+label.field{display:block;font-size:.85rem;color:var(--muted);margin-top:6px}
+.edit-box{margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)}
+.hide{display:none}
+a{color:inherit}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.85);display:flex;align-items:center;justify-content:center;padding:12px;z-index:99}
+.modal.hide{display:none}
+.modal img{max-width:100%;max-height:92vh;border-radius:8px}
+</style></head><body>
+<div id="login">
+  <h2>Sổ giao hàng</h2>
+  <p class="muted">Đăng nhập bằng tên và mã PIN do quản lý cấp.</p>
+  <input id="name" autocomplete="username" placeholder="Tên shipper">
+  <input id="pin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="Mã PIN">
+  <button id="btnLogin" onclick="login()">Đăng nhập</button>
+  <p id="loginErr" class="err-txt" role="alert"></p>
+</div>
 
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Sổ giao hàng</title>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
-  <style>
-    :root {
-      color-scheme: light dark;
-      --bg: #eef1ee;
-      --card: #fff;
-      --ink: #17231d;
-      --muted: #526158;
-      --go: #0b6b47;
-      --go-hover: #085437;
-      --warn: #b45309;
-      --danger: #b91c1c;
-      --line: #c5cec8;
-      --chip: #e2ece6
-    }
-
-    @media(prefers-color-scheme:dark) {
-      :root {
-        --bg: #121815;
-        --card: #1c2520;
-        --ink: #e8efe9;
-        --muted: #9fb0a5;
-        --go: #15855a;
-        --go-hover: #106d49;
-        --warn: #f59e0b;
-        --danger: #ef4444;
-        --line: #3a473f;
-        --chip: #26342d
-      }
-    }
-
-    * {
-      box-sizing: border-box
-    }
-
-    body {
-      margin: 0 auto;
-      max-width: 520px;
-      padding: 12px 12px 32px;
-      background: var(--bg);
-      color: var(--ink);
-      font: 16px/1.45 system-ui, -apple-system, sans-serif
-    }
-
-    h2 {
-      margin: 6px 0 12px;
-      font-size: 1.35rem
-    }
-
-    input,
-    button,
-    select {
-      font: inherit;
-      width: 100%;
-      padding: 12px;
-      margin: 4px 0;
-      border-radius: 10px;
-      border: 1px solid var(--line);
-      background: var(--card);
-      color: var(--ink)
-    }
-
-    button {
-      background: var(--go);
-      color: #fff;
-      border: 0;
-      font-weight: 600;
-      cursor: pointer;
-      min-height: 46px
-    }
-
-    button:hover:not(:disabled) {
-      background: var(--go-hover)
-    }
-
-    button:disabled {
-      opacity: .6;
-      cursor: not-allowed
-    }
-
-    button.sec {
-      background: transparent;
-      color: var(--ink);
-      border: 1px solid var(--line)
-    }
-
-    button.danger {
-      background: transparent;
-      color: var(--danger);
-      border: 1px solid var(--danger)
-    }
-
-    .bar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-      margin-bottom: 8px
-    }
-
-    .bar button {
-      width: auto;
-      padding: 8px 12px;
-      min-height: 38px;
-      font-size: .9rem
-    }
-
-    .who {
-      font-weight: 600
-    }
-
-    .muted {
-      color: var(--muted);
-      font-size: .9rem
-    }
-
-    .upload-btn {
-      display: block;
-      text-align: center;
-      padding: 14px 12px;
-      border-radius: 10px;
-      background: var(--go);
-      color: #fff;
-      font-weight: 600;
-      cursor: pointer;
-      margin: 6px 0
-    }
-
-    .upload-btn input {
-      display: none
-    }
-
-    .card {
-      background: var(--card);
-      border: 1px solid var(--line);
-      border-radius: 12px;
-      padding: 12px;
-      margin: 8px 0
-    }
-
-    .draft-top {
-      display: flex;
-      gap: 10px;
-      align-items: flex-start;
-      margin-bottom: 6px
-    }
-
-    .thumb {
-      width: 76px;
-      height: 96px;
-      object-fit: cover;
-      border-radius: 8px;
-      border: 1px solid var(--line);
-      cursor: zoom-in;
-      flex-shrink: 0;
-      background: #000
-    }
-
-    .draft-meta {
-      flex: 1;
-      min-width: 0
-    }
-
-    .err-txt {
-      color: var(--danger);
-      font-size: .9rem;
-      font-weight: 600
-    }
-
-    .warn-txt {
-      color: var(--warn);
-      font-size: .88rem
-    }
-
-    .row {
-      display: flex;
-      gap: 8px;
-      align-items: center
-    }
-
-    .row>* {
-      flex: 1
-    }
-
-    .row .fit {
-      flex: 0 0 auto;
-      width: auto
-    }
-
-    .money {
-      font-size: 1.45rem;
-      font-weight: 700;
-      letter-spacing: -.01em
-    }
-
-    .badge {
-      display: inline-block;
-      padding: 2px 8px;
-      border-radius: 999px;
-      font-size: .82rem;
-      font-weight: 600;
-      background: var(--chip)
-    }
-
-    .badge.ok {
-      background: var(--go);
-      color: #fff
-    }
-
-    .badge.wait {
-      background: var(--warn);
-      color: #fff
-    }
-
-    .order-head {
-      cursor: pointer
-    }
-
-    .detail {
-      margin-top: 10px;
-      padding-top: 10px;
-      border-top: 1px dashed var(--line)
-    }
-
-    #total {
-      border: 2px solid var(--go);
-      border-radius: 12px;
-      padding: 12px;
-      background: var(--card);
-      margin: 8px 0
-    }
-
-    #total hr {
-      border: 0;
-      border-top: 1px dashed var(--line);
-      margin: 8px 0
-    }
-
-    .stat-line {
-      display: flex;
-      justify-content: space-between;
-      gap: 8px;
-      padding: 2px 0
-    }
-
-    .sub-line {
-      font-size: .86rem;
-      color: var(--muted);
-      margin: 0 0 6px
-    }
-
-    .qr-box {
-      background: #fff;
-      color: #111;
-      padding: 14px;
-      border-radius: 10px;
-      width: fit-content;
-      margin: 8px auto;
-      text-align: center
-    }
-
-    #qr {
-      display: flex;
-      justify-content: center
-    }
-
-    .qr-code-txt {
-      margin-top: 8px;
-      font-family: ui-monospace, monospace;
-      font-weight: 700;
-      font-size: .95rem;
-      word-break: break-all
-    }
-
-    .call-link {
-      display: inline-block;
-      margin: 6px 0;
-      font-weight: 600;
-      text-decoration: underline
-    }
-
-    #msg {
-      min-height: 1.2em;
-      margin: 6px 0;
-      font-size: .95rem;
-      font-weight: 500
-    }
-
-    label.field {
-      display: block;
-      font-size: .85rem;
-      color: var(--muted);
-      margin-top: 6px
-    }
-
-    .hide {
-      display: none
-    }
-
-    a {
-      color: inherit
-    }
-
-    .modal {
-      position: fixed;
-      inset: 0;
-      background: rgba(0, 0, 0, .85);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 12px;
-      z-index: 99
-    }
-
-    .modal.hide {
-      display: none
-    }
-
-    .modal img {
-      max-width: 100%;
-      max-height: 92vh;
-      border-radius: 8px
-    }
-  </style>
-</head>
-
-<body>
-  <div id="login">
-    <h2>Sổ giao hàng</h2>
-    <p class="muted">Đăng nhập bằng tên và mã PIN do quản lý cấp.</p>
-    <input id="name" autocomplete="username" placeholder="Tên shipper">
-    <input id="pin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="Mã PIN">
-    <button id="btnLogin" onclick="login()">Đăng nhập</button>
-    <p id="loginErr" class="err-txt" role="alert"></p>
+<div id="app" class="hide">
+  <div class="bar">
+    <div>
+      <div class="who" id="who"></div>
+      <div class="muted" id="roleTxt"></div>
+    </div>
+    <button class="sec" onclick="logout()">Đăng xuất</button>
   </div>
 
-  <div id="app" class="hide">
-    <div class="bar">
-      <div>
-        <div class="who" id="who"></div>
-        <div class="muted" id="roleTxt"></div>
-      </div>
-      <button class="sec" onclick="logout()">Đăng xuất</button>
+  <div class="card">
+    <div class="muted">Hình thức thu mặc định khi tải ảnh (chỉ ghi lại, không tạo QR thanh toán)</div>
+    <div id="defaultMethodBar" class="method-bar">
+      <button type="button" class="m-btn" data-dm="Tiền mặt">Tiền mặt</button>
+      <button type="button" class="m-btn" data-dm="QR">QR</button>
+      <button type="button" class="m-btn" data-dm="Chuyển khoản">Chuyển khoản</button>
     </div>
-
     <label class="upload-btn">
-      + Thêm đơn từ ảnh chụp (1 hoặc nhiều ảnh)
+      + Chọn ảnh đơn giao thành công (tự lưu kèm giờ &amp; GPS)
       <input id="picker" type="file" accept="image/*" multiple onchange="upload(this)">
     </label>
     <p id="msg" role="status" aria-live="polite"></p>
-    <div id="drafts"></div>
-
-    <label class="field">Ngày đối soát
-      <input type="date" id="day" onchange="onDayChange()">
-    </label>
-    <div id="total"></div>
-
-    <div class="row">
-      <input id="find" placeholder="Tìm mã vận đơn hoặc SĐT" oninput="onFindInput()">
-      <button id="btnSearchAll" class="sec fit" onclick="searchAll()" title="Tìm trên tất cả các ngày">Mọi ngày</button>
-    </div>
-    <div id="list"></div>
-
-    <button class="sec" onclick="load()">Tải lại danh sách</button>
   </div>
 
-  <div id="previewModal" class="modal hide" onclick="closePreview()"><img id="previewImg" alt="Ảnh đơn hàng"></div>
+  <div id="recent"></div>
 
-  <script>
-    const API = 'https://script.google.com/macros/s/AKfycbypg18Ntvl4woKEJr7V8YyBS1LTAFomDMGhhnn2VgegbvGhrvP_0J_DtbPvJLE6USqomQ/exec';
-    const METHODS = ['QR', 'Tiền mặt', 'Chuyển khoản'];
-    let U = null, orders = [], open = '', searchMode = false;
-    try { U = JSON.parse(localStorage.getItem('u')) } catch (e) { }
-    const $ = id => document.getElementById(id);
-    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
-    const vnd = n => Number(n || 0).toLocaleString('vi-VN') + 'đ';
-    const say = (t, isErr = false) => { const m = $('msg'); m.textContent = t; m.className = isErr ? 'err-txt' : ''; };
-    function todayStr() {
-      const d = new Date();
-      return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-    }
-    $('day').value = todayStr();
+  <label class="field">Ngày đối soát
+    <input type="date" id="day" onchange="onDayChange()">
+  </label>
+  <div id="total"></div>
 
-    function checkApiConfigured() {
-      if (!API || API === 'DÁN_URL_APPS_SCRIPT_VÀO_ĐÂY' || !/^https?:\/\//i.test(API)) {
-        throw new Error('Chưa cấu hình URL Apps Script trong index.html (dòng const API). Xem HUONG-DAN.md.');
-      }
-    }
+  <div class="row">
+    <input id="find" placeholder="Tìm mã vận đơn hoặc SĐT" oninput="onFindInput()">
+    <button id="btnSearchAll" class="sec fit" onclick="searchAll()" title="Tìm trên tất cả các ngày">Mọi ngày</button>
+  </div>
+  <div id="list"></div>
 
-    async function api(action, data = {}) {
-      checkApiConfigured();
-      let res;
-      try {
-        res = await fetch(API, {
-          method: 'POST',
-          redirect: 'follow',
-          body: JSON.stringify({ action, name: U && U.name || '', pin: U && U.pin || '', ...data })
-        });
-      } catch (e) {
-        throw new Error('Không kết nối được máy chủ Apps Script (kiểm tra mạng hoặc quyền triển khai "Bất kỳ ai").');
-      }
-      const text = await res.text();
-      let r;
-      try { r = JSON.parse(text); }
-      catch (_) { throw new Error('Máy chủ trả về dữ liệu không hợp lệ (HTTP ' + res.status + '). Kiểm tra lại URL và quyền triển khai Apps Script.'); }
-      if (!r.ok) {
-        const err = new Error(r.error || 'Có lỗi xảy ra');
-        err.authError = Boolean(r.authError);
-        throw err;
-      }
-      return r;
-    }
+  <button class="sec" onclick="load()">Tải lại danh sách</button>
+</div>
 
-    function logout(msg = '') {
-      U = null; orders = []; open = ''; searchMode = false;
-      localStorage.removeItem('u');
-      $('drafts').innerHTML = '';
-      $('app').className = 'hide';
-      $('login').className = '';
-      $('loginErr').textContent = msg;
-    }
+<div id="previewModal" class="modal hide" onclick="closePreview()"><img id="previewImg" alt="Ảnh đơn hàng"></div>
 
-    async function login() {
-      const name = $('name').value.trim(), pin = $('pin').value.trim();
-      $('loginErr').textContent = '';
-      if (!name || !pin) { $('loginErr').textContent = 'Nhập đủ tên và mã PIN'; return; }
-      const btn = $('btnLogin');
-      btn.disabled = true; btn.textContent = 'Đang đăng nhập...';
-      U = { name, pin };
-      try {
-        const r = await api('login');
-        U = { name: r.name || name, pin, admin: Boolean(r.admin) };
-        localStorage.setItem('u', JSON.stringify(U));
-        $('pin').value = '';
-        start();
-      } catch (e) {
-        U = null;
-        $('loginErr').textContent = e.message;
-      } finally {
-        btn.disabled = false; btn.textContent = 'Đăng nhập';
-      }
-    }
+<script>
+const API='https://script.google.com/macros/s/AKfycbypg18Ntvl4woKEJr7V8YyBS1LTAFomDMGhhnn2VgegbvGhrvP_0J_DtbPvJLE6USqomQ/exec';
+const METHODS=['QR','Tiền mặt','Chuyển khoản'];
+let U=null,orders=[],searchMode=false,editingCode='';
+let defaultMethod=localStorage.getItem('m')||'Tiền mặt';
+if(!METHODS.includes(defaultMethod)) defaultMethod='Tiền mặt';
+try{U=JSON.parse(localStorage.getItem('u'))}catch(e){}
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const vnd=n=>Number(n||0).toLocaleString('vi-VN')+'đ';
+const say=(t,isErr=false)=>{const m=$('msg');m.textContent=t;m.className=isErr?'err-txt':'';};
 
-    $('name').addEventListener('keydown', e => { if (e.key === 'Enter') $('pin').focus(); });
-    $('pin').addEventListener('keydown', e => { if (e.key === 'Enter') login(); });
+function todayStr(){
+  const d=new Date();
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+}
+$('day').value=todayStr();
 
-    function updateUserHeader() {
-      $('who').textContent = U && U.name ? U.name : '';
-      $('roleTxt').textContent = U && U.admin ? 'Quản lý (xem cả nhóm)' : 'Shipper (chỉ xem đơn mình)';
-    }
+function syncDefaultMethodUI(){
+  document.querySelectorAll('#defaultMethodBar [data-dm]').forEach(b=>{
+    b.classList.toggle('active',b.getAttribute('data-dm')===defaultMethod);
+  });
+}
+$('defaultMethodBar').addEventListener('click',e=>{
+  const b=e.target.closest('[data-dm]');
+  if(!b) return;
+  defaultMethod=b.getAttribute('data-dm');
+  localStorage.setItem('m',defaultMethod);
+  syncDefaultMethodUI();
+});
+syncDefaultMethodUI();
 
-    function start() {
-      $('login').className = 'hide';
-      $('app').className = '';
-      updateUserHeader();
-      load();
-    }
+function renderQrInto(el,code,size=150){
+  if(!el) return;
+  el.innerHTML='';
+  const txt=String(code||'').trim().toUpperCase();
+  if(!txt){el.textContent='Chưa có mã vận đơn';return;}
+  if(typeof QRCode==='undefined'){el.textContent='Chưa tải được thư viện QR';return;}
+  try{
+    new QRCode(el,{text:txt,width:size,height:size,correctLevel:QRCode.CorrectLevel.M});
+  }catch(_){
+    el.textContent='Không tạo được mã QR';
+  }
+}
 
-    async function load(opts = {}) {
-      const params = { day: $('day').value };
-      if (opts.search) { params.search = opts.search; searchMode = true; }
-      else { searchMode = false; }
-      say(opts.search ? 'Đang tìm trên toàn bộ sổ...' : 'Đang tải danh sách đơn...');
-      try {
-        const r = await api('list', params);
-        orders = Array.isArray(r.orders) ? r.orders : [];
-        if (r.name) {
-          U.name = r.name; U.admin = Boolean(r.admin);
-          localStorage.setItem('u', JSON.stringify(U));
-          updateUserHeader();
-        }
-        say(opts.search ? `Tìm thấy ${orders.length} đơn khớp "${opts.search}" trên toàn bộ sổ.` : '');
-        render();
-      } catch (e) {
-        if (e.authError) { logout(e.message); return; }
-        say(e.message, true);
-      }
-    }
+function checkApiConfigured(){
+  if(!API||API==='DÁN_URL_APPS_SCRIPT_VÀO_ĐÂY'||!/^https?:\/\//i.test(API)){
+    throw new Error('Chưa cấu hình URL Apps Script trong index.html (dòng const API). Xem HUONG-DAN.md.');
+  }
+}
 
-    function onDayChange() {
-      if ($('find').value.trim()) { $('find').value = ''; }
-      load();
-    }
-
-    function onFindInput() {
-      if (searchMode && !$('find').value.trim()) { load(); return; }
-      render();
-    }
-
-    function searchAll() {
-      const q = $('find').value.trim();
-      if (!q) { say('Nhập mã vận đơn hoặc SĐT trước khi tìm mọi ngày.', true); return; }
-      load({ search: q });
-    }
-
-    async function shrink(file) {
-      let bmp = null;
-      try {
-        if (typeof createImageBitmap === 'function') {
-          bmp = await createImageBitmap(file);
-          const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
-          const c = document.createElement('canvas');
-          c.width = Math.max(1, Math.round(bmp.width * k));
-          c.height = Math.max(1, Math.round(bmp.height * k));
-          c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
-          return c.toDataURL('image/jpeg', .88).split(',')[1];
-        }
-      } catch (_) { }
-      finally { if (bmp && bmp.close) bmp.close(); }
-      const url = URL.createObjectURL(file);
-      try {
-        const img = await new Promise((res, rej) => {
-          const i = new Image();
-          i.onload = () => res(i);
-          i.onerror = () => rej(new Error('Không đọc được tệp ảnh'));
-          i.src = url;
-        });
-        const k = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
-        const c = document.createElement('canvas');
-        c.width = Math.max(1, Math.round(img.naturalWidth * k));
-        c.height = Math.max(1, Math.round(img.naturalHeight * k));
-        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-        return c.toDataURL('image/jpeg', .88).split(',')[1];
-      } finally {
-        URL.revokeObjectURL(url);
-      }
-    }
-
-    async function upload(input) {
-      const files = [...input.files];
-      if (!files.length) return;
-      input.disabled = true;
-      let bad = 0;
-      for (const [i, f] of files.entries()) {
-        say(`Đang đọc ảnh ${i + 1}/${files.length} (${f.name})...`);
-        const previewUrl = URL.createObjectURL(f);
-        try {
-          const b64 = await shrink(f);
-          const r = await api('read', { image: b64 });
-          draft(r.data || {}, '', previewUrl, f.name);
-        } catch (e) {
-          if (e.authError) { URL.revokeObjectURL(previewUrl); input.disabled = false; input.value = ''; logout(e.message); return; }
-          bad++;
-          draft({}, f.name + ': ' + e.message, previewUrl, f.name);
-        }
-      }
-      say(`Đã đọc ${files.length - bad}/${files.length} ảnh. Kiểm tra, sửa nếu cần rồi bấm Lưu đơn.`, bad > 0);
-      input.disabled = false;
-      input.value = '';
-    }
-
-    function openPreview(url) {
-      $('previewImg').src = url;
-      $('previewModal').classList.remove('hide');
-    }
-    function closePreview() {
-      $('previewModal').classList.add('hide');
-      $('previewImg').src = '';
-    }
-
-    function draft(d, err = '', previewUrl = '', fileName = '') {
-      const el = document.createElement('div');
-      el.className = 'card';
-      const warn = [];
-      if (!d.code) warn.push('thiếu mã vận đơn');
-      if (!d.phone) warn.push('thiếu SĐT nhận');
-      else if (String(d.phone).includes('*')) warn.push('SĐT bị che *, cần nhập đủ');
-      if (d.amount === '' || d.amount === null || d.amount === undefined) warn.push('thiếu tiền phải thu');
-      const noteHtml = err
-        ? `<div class="err-txt">${esc(err)}</div>`
-        : (warn.length ? `<div class="warn-txt">Cần kiểm tra: ${esc(warn.join(', '))}</div>` : `<div class="muted">${esc(fileName || 'Kiểm tra rồi bấm Lưu')}</div>`);
-      el.innerHTML = `<div class="draft-top">${previewUrl ? `<img class="thumb" src="${esc(previewUrl)}" alt="Ảnh đơn">` : ''}<div class="draft-meta"><b>Đơn nháp</b>${noteHtml}</div></div>
-    <label class="field">Mã vận đơn<input data-f="code" placeholder="VD: NVS123456789" value="${esc(d.code ?? '')}"></label>
-    <label class="field">SĐT người nhận<input data-f="phone" inputmode="tel" placeholder="VD: 0901234567" value="${esc(d.phone ?? '')}"></label>
-    <label class="field">Tiền phải thu (VNĐ) <b data-amt-preview></b><input data-f="amount" inputmode="numeric" placeholder="0 nếu không thu" value="${esc(d.amount ?? '')}"></label>
-    <div class="row"><button type="button" data-act="save">Lưu đơn</button><button type="button" class="danger fit" data-act="drop">Bỏ</button></div>`;
-      const amtIn = el.querySelector('[data-f="amount"]');
-      const amtPrev = el.querySelector('[data-amt-preview]');
-      const syncAmt = () => {
-        const c = amtIn.value.trim().replace(/[.,đ₫\s]/gi, '');
-        amtPrev.textContent = c !== '' && /^\d+$/.test(c) ? '· ' + vnd(Number(c)) : '';
-      };
-      amtIn.addEventListener('input', syncAmt);
-      syncAmt();
-      const cleanup = () => { if (previewUrl) URL.revokeObjectURL(previewUrl); el.remove(); };
-      const thumb = el.querySelector('.thumb');
-      if (thumb) thumb.onclick = () => openPreview(previewUrl);
-      el.querySelector('[data-act="drop"]').onclick = cleanup;
-      const saveBtn = el.querySelector('[data-act="save"]');
-      saveBtn.onclick = async () => {
-        const code = el.querySelector('[data-f="code"]').value.trim();
-        const phone = el.querySelector('[data-f="phone"]').value.trim();
-        const rawAmt = el.querySelector('[data-f="amount"]').value.trim();
-        const cleanedAmt = rawAmt.replace(/[.,đ₫\s]/gi, '');
-        if (!code) { alert('Nhập mã vận đơn'); return; }
-        if (!phone || phone.includes('*')) { alert('Nhập đủ SĐT người nhận (không chứa dấu *)'); return; }
-        if (cleanedAmt === '' || !/^\d+$/.test(cleanedAmt)) { alert('Nhập tiền phải thu bằng số nguyên (0 nếu không thu)'); return; }
-        saveBtn.disabled = true; saveBtn.textContent = 'Đang lưu...';
-        try {
-          await api('save', { code, phone, amount: cleanedAmt });
-          cleanup();
-          say('Đã lưu đơn ' + code.toUpperCase());
-          load();
-        } catch (e) {
-          if (e.authError) { logout(e.message); return; }
-          alert(e.message);
-          saveBtn.disabled = false; saveBtn.textContent = 'Lưu đơn';
-        }
-      };
-      $('drafts').appendChild(el);
-    }
-
-    function sumOrders(arr) { return arr.reduce((t, o) => t + Number(o.amount || 0), 0); }
-
-    function render() {
-      const selectedDay = $('day').value;
-      const ok = orders.filter(o => o.status === 'Thành công' && String(o.time || '').startsWith(selectedDay));
-      const methodRows = METHODS.map(m => {
-        const sub = ok.filter(o => o.method === m);
-        if (!sub.length) return '';
-        return `<div class="stat-line"><span>${esc(m)} (${sub.length} đơn)</span><b>${vnd(sumOrders(sub))}</b></div>`;
-      }).join('') || '<div class="muted">Chưa có đơn thành công ngày này.</div>';
-
-      const shippers = [...new Set(ok.map(o => o.shipper))].sort((a, b) => a.localeCompare(b, 'vi'));
-      const shipperRows = shippers.map(sp => {
-        const sub = ok.filter(o => o.shipper === sp);
-        const parts = METHODS.map(m => {
-          const ms = sub.filter(o => o.method === m);
-          return ms.length ? `${m}: ${vnd(sumOrders(ms))} (${ms.length})` : '';
-        }).filter(Boolean).join(' · ');
-        return `<div class="stat-line"><span>${esc(sp)} (${sub.length} đơn)</span><b>${vnd(sumOrders(sub))}</b></div>` +
-          (parts ? `<div class="sub-line">${esc(parts)}</div>` : '');
-      }).join('');
-
-      $('total').innerHTML = `<div class="muted">Ngày ${esc(selectedDay)} · ${ok.length} đơn thành công</div>` +
-        `<div class="money">${vnd(sumOrders(ok))}</div>` +
-        `<hr><div class="muted">Theo hình thức thu</div>${methodRows}` +
-        (shipperRows ? `<hr><div class="muted">Theo shipper</div>${shipperRows}` : '');
-
-      const f = $('find').value.trim().toLowerCase();
-      const shown = orders.filter(o => {
-        if (searchMode) return true;
-        if (f) return (o.code + ' ' + o.phone + ' ' + o.shipper).toLowerCase().includes(f);
-        return o.status !== 'Thành công' || String(o.time || '').startsWith(selectedDay);
-      }).slice().reverse();
-
-      $('list').innerHTML = shown.map(o => {
-        const isDone = o.status === 'Thành công';
-        const badge = `<span class="badge ${isDone ? 'ok' : 'wait'}">${esc(o.status || 'Chờ giao')}</span>`;
-        return `<div class="card">` +
-          `<div class="order-head" data-toggle="${esc(o.code)}">` +
-          `<div class="row"><b>${esc(o.code)}</b><span class="fit">${badge}</span></div>` +
-          `<div class="money">${vnd(o.amount)}</div>` +
-          `<div class="muted">${esc(o.method ? o.method + ' · ' : '')}${esc(o.shipper)}${o.phone ? ' · ' + esc(o.phone) : ''}</div>` +
-          `</div>` +
-          `${open === o.code ? detailHtml(o) : ''}` +
-          `</div>`;
-      }).join('') || '<p class="muted">Chưa có đơn phù hợp. Chọn ảnh ở trên để thêm đơn.</p>';
-
-      const qrEl = $('qr');
-      if (qrEl && open) {
-        if (typeof QRCode !== 'undefined') {
-          try {
-            new QRCode(qrEl, { text: open, width: 200, height: 200, correctLevel: QRCode.CorrectLevel.M });
-          } catch (_) {
-            qrEl.textContent = 'Không tạo được mã QR cho mã này';
-          }
-        } else {
-          qrEl.textContent = 'Chưa tải được thư viện QR (kiểm tra mạng)';
-        }
-      }
-    }
-
-    function detailHtml(o) {
-      const isDone = o.status === 'Thành công';
-      const body = isDone
-        ? `<p>Giao lúc <b>${esc(o.time)}</b> · Thu: <b>${esc(o.method)}</b>${o.acc !== '' && o.acc !== undefined ? ` · Sai số GPS ~${esc(o.acc)}m` : ''}</p>` +
-        (o.map ? `<p><a href="${esc(o.map)}" target="_blank" rel="noopener noreferrer">Xem vị trí giao trên Google Maps</a></p>` : '')
-        : `<label class="field">Hình thức thu (chỉ ghi lại, không tạo QR thanh toán)` +
-        `<select id="method"><option value="">-- Chọn hình thức thu --</option>` +
-        METHODS.map(m => `<option value="${esc(m)}">${esc(m)}</option>`).join('') +
-        `</select></label>` +
-        `<button type="button" data-finish="${esc(o.code)}">Giao thành công (lưu giờ &amp; GPS)</button>`;
-      return `<div class="detail">` +
-        `<div class="qr-box"><div id="qr"></div><div class="qr-code-txt">${esc(o.code)}</div></div>` +
-        `<a class="call-link" href="tel:${esc(o.phone)}">Gọi người nhận: ${esc(o.phone)}</a>` +
-        body + `</div>`;
-    }
-
-    $('list').addEventListener('click', e => {
-      const fin = e.target.closest('[data-finish]');
-      if (fin) { finish(fin, fin.getAttribute('data-finish')); return; }
-      const head = e.target.closest('[data-toggle]');
-      if (head) {
-        const c = head.getAttribute('data-toggle');
-        open = open === c ? '' : c;
-        render();
-      }
+async function api(action,data={}){
+  checkApiConfigured();
+  let res;
+  try{
+    res=await fetch(API,{
+      method:'POST',
+      redirect:'follow',
+      body:JSON.stringify({action,name:U&&U.name||'',pin:U&&U.pin||'',...data})
     });
+  }catch(e){
+    throw new Error('Không kết nối được máy chủ Apps Script (kiểm tra mạng hoặc quyền triển khai "Bất kỳ ai").');
+  }
+  const text=await res.text();
+  let r;
+  try{ r=JSON.parse(text); }
+  catch(_){ throw new Error('Máy chủ trả về dữ liệu không hợp lệ (HTTP '+res.status+'). Kiểm tra lại URL và quyền triển khai Apps Script.'); }
+  if(!r.ok){
+    const err=new Error(r.error||'Có lỗi xảy ra');
+    err.authError=Boolean(r.authError);
+    throw err;
+  }
+  return r;
+}
 
-    function finish(b, code) {
-      const methodEl = $('method');
-      const method = methodEl ? methodEl.value : '';
-      if (!method) { alert('Chọn hình thức thu trước'); return; }
-      if (!navigator.geolocation) {
-        alert('Trình duyệt không hỗ trợ GPS hoặc trang chưa chạy bằng HTTPS. Chưa thể hoàn tất đơn.');
+function getGps(){
+  return new Promise((resolve,reject)=>{
+    if(!navigator.geolocation){
+      reject(new Error('Trình duyệt không hỗ trợ GPS hoặc trang chưa chạy bằng HTTPS. Chưa thể lưu đơn thành công.'));
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(p=>{
+      const {latitude:lat,longitude:lng,accuracy:acc}=p.coords||{};
+      if(!Number.isFinite(lat)||!Number.isFinite(lng)||(lat===0&&lng===0)){
+        reject(new Error('Tọa độ GPS không hợp lệ. Vui lòng thử lại ở nơi thoáng.'));
         return;
       }
-      b.disabled = true; b.textContent = 'Đang lấy vị trí GPS...';
-      const fail = m => { alert(m); b.disabled = false; b.textContent = 'Giao thành công (lưu giờ & GPS)'; };
-      navigator.geolocation.getCurrentPosition(async p => {
-        const { latitude: lat, longitude: lng, accuracy: acc } = p.coords || {};
-        if (!Number.isFinite(lat) || !Number.isFinite(lng) || (lat === 0 && lng === 0)) {
-          fail('Tọa độ GPS không hợp lệ. Vui lòng thử lại ở nơi thoáng.');
-          return;
-        }
-        b.textContent = 'Đang lưu hoàn tất...';
-        try {
-          await api('done', { code, method, lat, lng, acc });
-          say('Đã giao thành công đơn ' + code);
-          await load();
-        } catch (e) {
-          if (e.authError) { logout(e.message); return; }
-          fail(e.message);
-        }
-      }, err => {
-        let msg = 'Không lấy được vị trí GPS. Đơn chưa được đánh dấu thành công. ';
-        if (err && err.code === 1) msg += 'Hãy cấp quyền Vị trí cho trình duyệt rồi bấm lại.';
-        else if (err && err.code === 2) msg += 'Hãy bật GPS/Định vị trên điện thoại rồi bấm lại.';
-        else if (err && err.code === 3) msg += 'Quá thời gian chờ GPS, hãy ra chỗ thoáng hơn rồi bấm lại.';
-        else msg += 'Hãy bật GPS, cho phép trình duyệt dùng vị trí rồi bấm lại.';
-        fail(msg);
-      }, { enableHighAccuracy: true, timeout: 20000, maximumAge: 15000 });
+      resolve({lat,lng,acc});
+    },err=>{
+      let msg='Không lấy được vị trí GPS nên chưa lưu đơn. ';
+      if(err&&err.code===1) msg+='Hãy cấp quyền Vị trí cho trình duyệt rồi tải ảnh lại.';
+      else if(err&&err.code===2) msg+='Hãy bật GPS/Định vị trên điện thoại rồi tải ảnh lại.';
+      else if(err&&err.code===3) msg+='Quá thời gian chờ GPS, hãy ra chỗ thoáng hơn rồi thử lại.';
+      else msg+='Hãy bật GPS và cho phép trình duyệt dùng vị trí rồi thử lại.';
+      reject(new Error(msg));
+    },{enableHighAccuracy:true,timeout:20000,maximumAge:15000});
+  });
+}
+
+// Lưu thẳng Thành công (kèm tương thích ngược nếu Apps Script chưa bấm triển khai bản mới)
+async function saveOrderSuccess({code,phone,amount,method,gps}){
+  const r=await api('save',{code,phone,amount,method,lat:gps.lat,lng:gps.lng,acc:gps.acc});
+  if(r.order&&r.order.status==='Thành công') return r.order;
+  const savedCode=(r.order&&r.order.code)||code.trim().toUpperCase();
+  const d=await api('done',{code:savedCode,method,lat:gps.lat,lng:gps.lng,acc:gps.acc});
+  return {
+    code:savedCode,phone,amount:Number(amount),shipper:U.name,
+    status:'Thành công',method,time:d.time||'',acc:Math.round(gps.acc||0),map:d.map||''
+  };
+}
+
+function logout(msg=''){
+  U=null;orders=[];searchMode=false;editingCode='';
+  localStorage.removeItem('u');
+  $('recent').innerHTML='';
+  $('app').className='hide';
+  $('login').className='';
+  $('loginErr').textContent=msg;
+}
+
+async function login(){
+  const name=$('name').value.trim(), pin=$('pin').value.trim();
+  $('loginErr').textContent='';
+  if(!name||!pin){$('loginErr').textContent='Nhập đủ tên và mã PIN';return;}
+  const btn=$('btnLogin');
+  btn.disabled=true;btn.textContent='Đang đăng nhập...';
+  U={name,pin};
+  try{
+    const r=await api('login');
+    U={name:r.name||name,pin,admin:Boolean(r.admin)};
+    localStorage.setItem('u',JSON.stringify(U));
+    $('pin').value='';
+    start();
+  }catch(e){
+    U=null;
+    $('loginErr').textContent=e.message;
+  }finally{
+    btn.disabled=false;btn.textContent='Đăng nhập';
+  }
+}
+
+$('name').addEventListener('keydown',e=>{if(e.key==='Enter')$('pin').focus();});
+$('pin').addEventListener('keydown',e=>{if(e.key==='Enter')login();});
+
+function updateUserHeader(){
+  $('who').textContent=U&&U.name?U.name:'';
+  $('roleTxt').textContent=U&&U.admin?'Quản lý (xem cả nhóm)':'Shipper (chỉ xem đơn mình)';
+}
+
+function start(){
+  $('login').className='hide';
+  $('app').className='';
+  updateUserHeader();
+  load();
+}
+
+async function load(opts={}){
+  const params={day:$('day').value};
+  if(opts.search){params.search=opts.search;searchMode=true;}
+  else{searchMode=false;}
+  try{
+    const r=await api('list',params);
+    orders=Array.isArray(r.orders)?r.orders:[];
+    if(r.name){
+      U.name=r.name;U.admin=Boolean(r.admin);
+      localStorage.setItem('u',JSON.stringify(U));
+      updateUserHeader();
+    }
+    if(opts.search) say(`Tìm thấy ${orders.length} đơn khớp "${opts.search}" trên toàn bộ sổ.`);
+    render();
+  }catch(e){
+    if(e.authError){logout(e.message);return;}
+    say(e.message,true);
+  }
+}
+
+function onDayChange(){
+  if($('find').value.trim()){$('find').value='';}
+  load();
+}
+
+function onFindInput(){
+  if(searchMode&&!$('find').value.trim()){load();return;}
+  render();
+}
+
+function searchAll(){
+  const q=$('find').value.trim();
+  if(!q){say('Nhập mã vận đơn hoặc SĐT trước khi tìm mọi ngày.',true);return;}
+  load({search:q});
+}
+
+async function shrink(file){
+  let bmp=null;
+  try{
+    if(typeof createImageBitmap==='function'){
+      bmp=await createImageBitmap(file);
+      const k=Math.min(1,1600/Math.max(bmp.width,bmp.height));
+      const c=document.createElement('canvas');
+      c.width=Math.max(1,Math.round(bmp.width*k));
+      c.height=Math.max(1,Math.round(bmp.height*k));
+      c.getContext('2d').drawImage(bmp,0,0,c.width,c.height);
+      return c.toDataURL('image/jpeg',.88).split(',')[1];
+    }
+  }catch(_){}
+  finally{ if(bmp&&bmp.close)bmp.close(); }
+  const url=URL.createObjectURL(file);
+  try{
+    const img=await new Promise((res,rej)=>{
+      const i=new Image();
+      i.onload=()=>res(i);
+      i.onerror=()=>rej(new Error('Không đọc được tệp ảnh'));
+      i.src=url;
+    });
+    const k=Math.min(1,1600/Math.max(img.naturalWidth,img.naturalHeight));
+    const c=document.createElement('canvas');
+    c.width=Math.max(1,Math.round(img.naturalWidth*k));
+    c.height=Math.max(1,Math.round(img.naturalHeight*k));
+    c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+    return c.toDataURL('image/jpeg',.88).split(',')[1];
+  }finally{
+    URL.revokeObjectURL(url);
+  }
+}
+
+function openPreview(url){
+  $('previewImg').src=url;
+  $('previewModal').classList.remove('hide');
+}
+function closePreview(){
+  $('previewModal').classList.add('hide');
+  $('previewImg').src='';
+}
+
+async function upload(input){
+  const files=[...input.files];
+  if(!files.length) return;
+  input.disabled=true;
+
+  // Bắt buộc lấy GPS trước khi lưu đơn thành công
+  say('Đang lấy vị trí GPS...');
+  let gps;
+  try{
+    gps=await getGps();
+  }catch(e){
+    say(e.message,true);
+    alert(e.message);
+    input.disabled=false;
+    input.value='';
+    return;
+  }
+
+  let savedCount=0, needFixCount=0;
+  for(const [i,f] of files.entries()){
+    say(`Đang đọc & tự lưu ảnh ${i+1}/${files.length}...`);
+    const previewUrl=URL.createObjectURL(f);
+    let data={};
+    try{
+      const b64=await shrink(f);
+      const r=await api('read',{image:b64});
+      data=r.data||{};
+    }catch(e){
+      if(e.authError){URL.revokeObjectURL(previewUrl);input.disabled=false;input.value='';logout(e.message);return;}
+      needFixCount++;
+      addUploadedCard({data:{},method:defaultMethod,gps,previewUrl,fileName:f.name,saved:false,err:e.message});
+      continue;
     }
 
-    if (U && U.name && U.pin) start();
-  </script>
-</body>
+    const code=String(data.code||'').trim();
+    const phone=String(data.phone||'').trim();
+    const amtStr=data.amount===null||data.amount===undefined?'':String(data.amount).trim().replace(/[.,đ₫\s]/gi,'');
+    const canAutoSave=Boolean(code&&phone&&!phone.includes('*')&&amtStr!==''&&/^\d+$/.test(amtStr));
 
-</html>
+    if(canAutoSave){
+      try{
+        const savedOrder=await saveOrderSuccess({code,phone,amount:amtStr,method:defaultMethod,gps});
+        savedCount++;
+        addUploadedCard({
+          data:{code:savedOrder.code,phone:savedOrder.phone,amount:savedOrder.amount},
+          method:savedOrder.method||defaultMethod,
+          gps,previewUrl,fileName:f.name,saved:true,order:savedOrder
+        });
+      }catch(e){
+        if(e.authError){URL.revokeObjectURL(previewUrl);input.disabled=false;input.value='';logout(e.message);return;}
+        needFixCount++;
+        addUploadedCard({data,method:defaultMethod,gps,previewUrl,fileName:f.name,saved:false,err:e.message});
+      }
+    }else{
+      needFixCount++;
+      const miss=[];
+      if(!code) miss.push('mã vận đơn');
+      if(!phone||phone.includes('*')) miss.push('SĐT người nhận');
+      if(amtStr===''||!/^\d+$/.test(amtStr)) miss.push('tiền phải thu');
+      addUploadedCard({
+        data,method:defaultMethod,gps,previewUrl,fileName:f.name,saved:false,
+        err:'Thiếu/cần sửa: '+miss.join(', ')
+      });
+    }
+  }
+
+  say(`Đã tự lưu ${savedCount}/${files.length} đơn thành công`+(needFixCount?` (${needFixCount} ảnh cần sửa lại).`:'.'),needFixCount>0);
+  input.disabled=false;
+  input.value='';
+  if(savedCount>0) load();
+}
+
+// Thẻ hiển thị ngay sau khi tải ảnh (đã tự lưu hoặc cần sửa lại)
+function addUploadedCard({data,method,gps,previewUrl,fileName,saved,order,err=''}){
+  const el=document.createElement('div');
+  el.className='card';
+  let currentSaved=Boolean(saved);
+  let origCode=currentSaved?(order&&order.code||String(data.code||'').trim().toUpperCase()):'';
+  let curMethod=method||defaultMethod;
+
+  el.innerHTML=`<div class="card-top">
+      ${previewUrl?`<img class="thumb" src="${esc(previewUrl)}" alt="Ảnh đơn">`:''}
+      <div class="card-meta">
+        <div class="${currentSaved?'ok-txt':'err-txt'}" data-status>${currentSaved?'Đã tự lưu thành công':'Chưa lưu được — ' + esc(err)}</div>
+        <div class="muted">${esc(fileName)}</div>
+      </div>
+      <button type="button" class="sec fit" data-act="close" style="padding:6px 10px;min-height:34px;font-size:.85rem">Ẩn</button>
+    </div>
+    <label class="field">Mã vận đơn
+      <input data-f="code" placeholder="VD: NVS123456789" value="${esc(data.code??'')}">
+    </label>
+    <div class="qr-wrap">
+      <div class="qr-canvas" data-qr></div>
+      <div class="qr-code-txt" data-qr-txt>${esc(String(data.code??'').trim().toUpperCase())}</div>
+    </div>
+    <label class="field">SĐT người nhận
+      <input data-f="phone" inputmode="tel" placeholder="VD: 0901234567" value="${esc(data.phone??'')}">
+    </label>
+    <label class="field">Tiền phải thu (VNĐ) <b data-amt-preview></b>
+      <input data-f="amount" inputmode="numeric" placeholder="0 nếu không thu" value="${esc(data.amount??'')}">
+    </label>
+    <label class="field">Hình thức thanh toán</label>
+    <div class="method-bar" data-mbar>
+      ${METHODS.map(m=>`<button type="button" class="m-btn ${m===curMethod?'active':''}" data-m="${esc(m)}">${esc(m)}</button>`).join('')}
+    </div>
+    <div class="row" style="margin-top:6px">
+      <button type="button" data-act="commit">${currentSaved?'Cập nhật sửa đổi':'Lưu lại đơn này'}</button>
+    </div>`;
+
+  const codeIn=el.querySelector('[data-f="code"]');
+  const phoneIn=el.querySelector('[data-f="phone"]');
+  const amtIn=el.querySelector('[data-f="amount"]');
+  const amtPrev=el.querySelector('[data-amt-preview]');
+  const qrBox=el.querySelector('[data-qr]');
+  const qrTxt=el.querySelector('[data-qr-txt]');
+  const statusEl=el.querySelector('[data-status]');
+  const commitBtn=el.querySelector('[data-act="commit"]');
+
+  const syncQr=()=>{
+    const c=codeIn.value.trim().toUpperCase();
+    qrTxt.textContent=c;
+    renderQrInto(qrBox,c,150);
+  };
+  const syncAmt=()=>{
+    const c=amtIn.value.trim().replace(/[.,đ₫\s]/gi,'');
+    amtPrev.textContent=c!==''&&/^\d+$/.test(c)?'· '+vnd(Number(c)):'';
+  };
+  const syncMethodBtns=()=>{
+    el.querySelectorAll('[data-m]').forEach(b=>b.classList.toggle('active',b.getAttribute('data-m')===curMethod));
+  };
+
+  codeIn.addEventListener('input',syncQr);
+  amtIn.addEventListener('input',syncAmt);
+  syncQr();
+  syncAmt();
+
+  const thumb=el.querySelector('.thumb');
+  if(thumb) thumb.onclick=()=>openPreview(previewUrl);
+  el.querySelector('[data-act="close"]').onclick=()=>{
+    if(previewUrl) URL.revokeObjectURL(previewUrl);
+    el.remove();
+  };
+
+  // Bấm chọn hình thức thanh toán: nếu đơn đã lưu thì tự cập nhật ngay lên Sheet!
+  el.querySelector('[data-mbar]').addEventListener('click',async e=>{
+    const b=e.target.closest('[data-m]');
+    if(!b) return;
+    const nextM=b.getAttribute('data-m');
+    if(nextM===curMethod) return;
+    curMethod=nextM;
+    syncMethodBtns();
+    if(currentSaved&&origCode){
+      statusEl.className='muted';
+      statusEl.textContent='Đang đổi hình thức thanh toán...';
+      try{
+        await api('update',{origCode,method:curMethod});
+        statusEl.className='ok-txt';
+        statusEl.textContent='Đã lưu · Hình thức thu: '+curMethod;
+        load();
+      }catch(ex){
+        if(ex.authError){logout(ex.message);return;}
+        statusEl.className='err-txt';
+        statusEl.textContent='Chưa đổi được ('+ex.message+'). Hãy cập nhật bản triển khai Code.gs mới nếu cần.';
+      }
+    }
+  });
+
+  commitBtn.onclick=async()=>{
+    const code=codeIn.value.trim();
+    const phone=phoneIn.value.trim();
+    const cleanedAmt=amtIn.value.trim().replace(/[.,đ₫\s]/gi,'');
+    if(!code){alert('Nhập mã vận đơn');return;}
+    if(!phone||phone.includes('*')){alert('Nhập đủ SĐT người nhận (không chứa dấu *)');return;}
+    if(cleanedAmt===''||!/^\d+$/.test(cleanedAmt)){alert('Nhập tiền phải thu bằng số nguyên (0 nếu không thu)');return;}
+    commitBtn.disabled=true;
+    commitBtn.textContent='Đang lưu...';
+    try{
+      if(currentSaved){
+        const r=await api('update',{origCode,code,phone,amount:cleanedAmt,method:curMethod});
+        origCode=(r.order&&r.order.code)||code.toUpperCase();
+        statusEl.className='ok-txt';
+        statusEl.textContent='Đã cập nhật thành công';
+      }else{
+        const curGps=gps||await getGps();
+        const savedOrder=await saveOrderSuccess({code,phone,amount:cleanedAmt,method:curMethod,gps:curGps});
+        currentSaved=true;
+        origCode=savedOrder.code;
+        statusEl.className='ok-txt';
+        statusEl.textContent='Đã lưu thành công';
+        commitBtn.textContent='Cập nhật sửa đổi';
+      }
+      load();
+    }catch(ex){
+      if(ex.authError){logout(ex.message);return;}
+      alert(ex.message);
+      statusEl.className='err-txt';
+      statusEl.textContent=ex.message;
+    }finally{
+      commitBtn.disabled=false;
+      commitBtn.textContent=currentSaved?'Cập nhật sửa đổi':'Lưu lại đơn này';
+    }
+  };
+
+  $('recent').prepend(el);
+}
+
+function sumOrders(arr){return arr.reduce((t,o)=>t+Number(o.amount||0),0);}
+
+function render(){
+  const selectedDay=$('day').value;
+  const ok=orders.filter(o=>o.status==='Thành công'&&String(o.time||o.createdAt||'').startsWith(selectedDay));
+  const methodRows=METHODS.map(m=>{
+    const sub=ok.filter(o=>o.method===m);
+    if(!sub.length) return '';
+    return `<div class="stat-line"><span>${esc(m)} (${sub.length} đơn)</span><b>${vnd(sumOrders(sub))}</b></div>`;
+  }).join('')||'<div class="muted">Chưa có đơn thành công ngày này.</div>';
+
+  const shippers=[...new Set(ok.map(o=>o.shipper))].sort((a,b)=>a.localeCompare(b,'vi'));
+  const shipperRows=shippers.map(sp=>{
+    const sub=ok.filter(o=>o.shipper===sp);
+    const parts=METHODS.map(m=>{
+      const ms=sub.filter(o=>o.method===m);
+      return ms.length?`${m}: ${vnd(sumOrders(ms))} (${ms.length})`:'';
+    }).filter(Boolean).join(' · ');
+    return `<div class="stat-line"><span>${esc(sp)} (${sub.length} đơn)</span><b>${vnd(sumOrders(sub))}</b></div>`+
+      (parts?`<div class="sub-line">${esc(parts)}</div>`:'');
+  }).join('');
+
+  $('total').innerHTML=`<div class="muted">Ngày ${esc(selectedDay)} · ${ok.length} đơn thành công</div>`+
+    `<div class="money">${vnd(sumOrders(ok))}</div>`+
+    `<hr><div class="muted">Theo hình thức thu</div>${methodRows}`+
+    (shipperRows?`<hr><div class="muted">Theo shipper</div>${shipperRows}`:'');
+
+  const f=$('find').value.trim().toLowerCase();
+  const shown=orders.filter(o=>{
+    if(searchMode) return true;
+    if(f) return (o.code+' '+o.phone+' '+o.shipper).toLowerCase().includes(f);
+    return String(o.time||o.createdAt||'').startsWith(selectedDay);
+  }).slice().reverse();
+
+  $('list').innerHTML=shown.map(o=>{
+    const isEditing=editingCode===o.code;
+    return `<div class="card" data-order="${esc(o.code)}">
+      <div class="row">
+        <b>${esc(o.code)}</b>
+        <span class="fit"><span class="badge ok">Thành công</span></span>
+      </div>
+      <div class="qr-wrap">
+        <div class="qr-canvas" data-order-qr="${esc(o.code)}"></div>
+        <div class="qr-code-txt">${esc(o.code)}</div>
+      </div>
+      <div class="money">${vnd(o.amount)}</div>
+      <div class="muted">${esc(o.shipper)}${o.time?' · '+esc(o.time):''}</div>
+      ${o.phone?`<a class="call-link" href="tel:${esc(o.phone)}">Gọi người nhận: ${esc(o.phone)}</a>`:''}
+      ${o.map?`<div class="muted"><a href="${esc(o.map)}" target="_blank" rel="noopener noreferrer">Xem vị trí GPS</a>${o.acc!==''&&o.acc!==undefined?` (±${esc(o.acc)}m)`:''}</div>`:''}
+      <label class="field">Hình thức thanh toán</label>
+      <div class="method-bar">
+        ${METHODS.map(m=>`<button type="button" class="m-btn ${o.method===m?'active':''}" data-set-method="${esc(m)}" data-code="${esc(o.code)}">${esc(m)}</button>`).join('')}
+      </div>
+      <button type="button" class="sec" data-toggle-edit="${esc(o.code)}" style="margin-top:6px;min-height:38px;padding:8px">${isEditing?'Đóng sửa':'Sửa thông tin đơn'}</button>
+      ${isEditing?`<div class="edit-box">
+        <label class="field">Mã vận đơn<input data-ef="code" value="${esc(o.code)}"></label>
+        <label class="field">SĐT người nhận<input data-ef="phone" inputmode="tel" value="${esc(o.phone)}"></label>
+        <label class="field">Tiền phải thu (VNĐ)<input data-ef="amount" inputmode="numeric" value="${esc(o.amount)}"></label>
+        <button type="button" data-save-edit="${esc(o.code)}">Lưu thay đổi</button>
+      </div>`:''}
+    </div>`;
+  }).join('')||'<p class="muted">Chưa có đơn nào trong ngày này. Chọn ảnh ở trên để tự lưu đơn.</p>';
+
+  // Vẽ mã QR ngay dưới ô mã vận đơn cho toàn bộ đơn hiển thị
+  document.querySelectorAll('#list [data-order-qr]').forEach(el=>{
+    renderQrInto(el,el.getAttribute('data-order-qr'),144);
+  });
+}
+
+$('list').addEventListener('click',async e=>{
+  const mBtn=e.target.closest('[data-set-method]');
+  if(mBtn){
+    const code=mBtn.getAttribute('data-code');
+    const method=mBtn.getAttribute('data-set-method');
+    const cur=orders.find(x=>x.code===code);
+    if(cur&&cur.method===method&&cur.status==='Thành công') return;
+    mBtn.disabled=true;
+    say('Đang cập nhật hình thức thu cho đơn '+code+'...');
+    try{
+      let payload={origCode:code,method};
+      if(cur&&cur.status!=='Thành công'){
+        const gps=await getGps();
+        payload={...payload,lat:gps.lat,lng:gps.lng,acc:gps.acc};
+      }
+      await api('update',payload);
+      say('Đã cập nhật '+code+' → '+method);
+      await load();
+    }catch(ex){
+      if(ex.authError){logout(ex.message);return;}
+      // Tương thích ngược nếu Apps Script chưa bấm triển khai bản mới và đơn cũ chưa giao
+      if(cur&&cur.status!=='Thành công'&&/không hợp lệ/i.test(ex.message)){
+        try{
+          const gps=await getGps();
+          await api('done',{code,method,lat:gps.lat,lng:gps.lng,acc:gps.acc});
+          say('Đã cập nhật '+code+' → '+method);
+          await load();
+          return;
+        }catch(ex2){alert(ex2.message);say(ex2.message,true);}
+      }else{
+        alert(ex.message);
+        say(ex.message,true);
+      }
+    }finally{
+      mBtn.disabled=false;
+    }
+    return;
+  }
+
+  const toggleEdit=e.target.closest('[data-toggle-edit]');
+  if(toggleEdit){
+    const c=toggleEdit.getAttribute('data-toggle-edit');
+    editingCode=editingCode===c?'':c;
+    render();
+    return;
+  }
+
+  const saveEdit=e.target.closest('[data-save-edit]');
+  if(saveEdit){
+    const origCode=saveEdit.getAttribute('data-save-edit');
+    const card=saveEdit.closest('.card');
+    const code=card.querySelector('[data-ef="code"]').value.trim();
+    const phone=card.querySelector('[data-ef="phone"]').value.trim();
+    const cleanedAmt=card.querySelector('[data-ef="amount"]').value.trim().replace(/[.,đ₫\s]/gi,'');
+    if(!code){alert('Nhập mã vận đơn');return;}
+    if(!phone||phone.includes('*')){alert('Nhập đủ SĐT người nhận');return;}
+    if(cleanedAmt===''||!/^\d+$/.test(cleanedAmt)){alert('Nhập tiền phải thu bằng số nguyên');return;}
+    const cur=orders.find(x=>x.code===origCode);
+    saveEdit.disabled=true;saveEdit.textContent='Đang lưu...';
+    try{
+      let payload={origCode,code,phone,amount:cleanedAmt,method:(cur&&cur.method)||defaultMethod};
+      if(cur&&cur.status!=='Thành công'){
+        const gps=await getGps();
+        payload={...payload,lat:gps.lat,lng:gps.lng,acc:gps.acc};
+      }
+      await api('update',payload);
+      editingCode='';
+      say('Đã cập nhật đơn '+code.toUpperCase());
+      await load();
+    }catch(ex){
+      if(ex.authError){logout(ex.message);return;}
+      alert(ex.message);
+      saveEdit.disabled=false;saveEdit.textContent='Lưu thay đổi';
+    }
+  }
+});
+
+if(U&&U.name&&U.pin) start();
+</script></body></html>

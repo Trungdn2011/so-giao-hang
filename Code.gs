@@ -28,7 +28,7 @@ function jsonOut(obj){
 
 // Mở URL Web App trên trình duyệt để kiểm tra triển khai đã hoạt động chưa
 function doGet(){
-  return jsonOut({ok:true,service:'SoGiaoHang',time:now()});
+  return jsonOut({ok:true,service:'SoGiaoHang',version:'2.0',time:now()});
 }
 
 function doPost(e){
@@ -42,12 +42,14 @@ function doPost(e){
     if(q.action==='login') out={name:u.name,admin:u.admin};
     else if(q.action==='read') out=readImage(q);
     else if(q.action==='list') out={orders:list(u,q),name:u.name,admin:u.admin};
-    else if(q.action==='save'||q.action==='done'){
+    else if(q.action==='save'||q.action==='done'||q.action==='update'){
       const lock=LockService.getScriptLock();
       try{ lock.waitLock(20000); }
       catch(_){ throw new Error('Hệ thống đang bận vì nhiều người lưu cùng lúc, vui lòng thử lại'); }
       try{
-        out=q.action==='save'?save(q,u):done(q,u);
+        if(q.action==='save') out=save(q,u);
+        else if(q.action==='update') out=update(q,u);
+        else out=done(q,u);
         SpreadsheetApp.flush();
       }finally{
         lock.releaseLock();
@@ -186,7 +188,19 @@ function findOrderRow(s,code){
   return found?found.getRow():-1;
 }
 
-function save(q,u){
+function parseGps(q){
+  const hasLat=q.lat!==undefined&&q.lat!==null&&String(q.lat).trim()!=='';
+  const hasLng=q.lng!==undefined&&q.lng!==null&&String(q.lng).trim()!=='';
+  const lat=hasLat?Number(q.lat):NaN, lng=hasLng?Number(q.lng):NaN;
+  if(!Number.isFinite(lat)||!Number.isFinite(lng)||lat<-90||lat>90||lng<-180||lng>180||(lat===0&&lng===0)){
+    throw new Error('Không có tọa độ GPS hợp lệ. Chưa thể lưu đơn thành công.');
+  }
+  const accRaw=q.acc!==undefined&&q.acc!==null&&String(q.acc).trim()!==''?Number(q.acc):NaN;
+  const acc=Number.isFinite(accRaw)&&accRaw>=0?Math.round(accRaw):'';
+  return {lat,lng,acc,map:'https://maps.google.com/?q='+lat+','+lng};
+}
+
+function validateOrderFields(q){
   const code=normalizeCode(q.code);
   const rawPhone=String(q.phone||'').trim();
   if(rawPhone.includes('*')) throw new Error('SĐT đang bị che dấu *, vui lòng nhập đủ số người nhận');
@@ -197,16 +211,83 @@ function save(q,u){
   if(!code) throw new Error('Thiếu hoặc sai mã vận đơn');
   if(!phone||phone.length<8||phone.length>15) throw new Error('SĐT người nhận chưa hợp lệ (8–15 chữ số)');
   if(!Number.isFinite(amount)||amount<0) throw new Error('Tiền phải thu phải là số nguyên không âm');
+  return {code,phone,amount};
+}
+
+// Lưu đơn mới mặc định là Thành công (bắt buộc có GPS và hình thức thu hợp lệ)
+function save(q,u){
+  const {code,phone,amount}=validateOrderFields(q);
+  if(!METHODS.includes(q.method)) throw new Error('Chọn hình thức thu hợp lệ (QR, Tiền mặt, Chuyển khoản)');
+  const gps=parseGps(q);
   const s=sheet();
   if(findOrderRow(s,code)>0) throw new Error('Mã vận đơn đã có');
-  const n=s.getLastRow()+1, createdAt=now();
+  const n=s.getLastRow()+1, ts=now();
   s.getRange(n,1,1,2).setNumberFormat('@');
   s.getRange(n,3,1,1).setNumberFormat('#,##0');
   s.getRange(n,7,1,2).setNumberFormat('@');
-  s.getRange(n,1,1,7).setValues([[code,phone,amount,u.name,'Chờ giao','',createdAt]]);
-  return {order:{code,phone,amount,shipper:u.name,status:'Chờ giao',method:'',createdAt,time:'',acc:'',map:''}};
+  s.getRange(n,1,1,12).setValues([[code,phone,amount,u.name,'Thành công',q.method,ts,ts,gps.lat,gps.lng,gps.acc,gps.map]]);
+  return {order:{
+    code,phone,amount,shipper:u.name,status:'Thành công',method:q.method,
+    createdAt:ts,time:ts,acc:gps.acc,map:gps.map
+  }};
 }
 
+// Sửa thông tin đơn đã lưu (đổi hình thức thanh toán, mã vận đơn, SĐT hoặc tiền phải thu)
+function update(q,u){
+  const origCode=normalizeCode(q.origCode||q.code);
+  if(!origCode) throw new Error('Thiếu mã vận đơn cần cập nhật');
+  const s=sheet();
+  const rowNum=findOrderRow(s,origCode);
+  if(rowNum<0) throw new Error('Không tìm thấy đơn');
+  const r=s.getRange(rowNum,1,1,12).getValues()[0];
+  const shipper=String(r[3]||'').trim();
+  if(!u.admin&&shipper!==u.name) throw new Error('Đơn của shipper khác');
+
+  const newCode=q.code!==undefined?normalizeCode(q.code):origCode;
+  if(!newCode) throw new Error('Mã vận đơn không hợp lệ');
+  if(newCode!==origCode&&findOrderRow(s,newCode)>0) throw new Error('Mã vận đơn mới đã có');
+
+  let phone=String(r[1]||'').trim();
+  if(q.phone!==undefined){
+    const rawPhone=String(q.phone||'').trim();
+    if(rawPhone.includes('*')) throw new Error('SĐT đang bị che dấu *, vui lòng nhập đủ số người nhận');
+    phone=normalizePhone(rawPhone);
+    if(!phone||phone.length<8||phone.length>15) throw new Error('SĐT người nhận chưa hợp lệ (8–15 chữ số)');
+  }
+
+  let amount=parseAmount(r[2]);
+  if(q.amount!==undefined){
+    const amountStr=q.amount===null?'':String(q.amount).trim();
+    amount=amountStr===''?NaN:parseAmount(q.amount);
+    if(!Number.isFinite(amount)||amount<0) throw new Error('Tiền phải thu phải là số nguyên không âm');
+  }
+
+  const method=q.method!==undefined?String(q.method).trim():String(r[5]||'').trim();
+  if(!METHODS.includes(method)) throw new Error('Chọn hình thức thu hợp lệ (QR, Tiền mặt, Chuyển khoản)');
+
+  let status=String(r[4]||'').trim();
+  let createdAt=fmtDateCell(r[6]);
+  let time=fmtDateCell(r[7]);
+  let lat=r[8], lng=r[9], acc=r[10], map=String(r[11]||'').trim();
+
+  if(status!=='Thành công'){
+    const gps=parseGps(q);
+    status='Thành công';
+    time=now();
+    lat=gps.lat; lng=gps.lng; acc=gps.acc; map=gps.map;
+  }
+
+  s.getRange(rowNum,1,1,2).setNumberFormat('@');
+  s.getRange(rowNum,3,1,1).setNumberFormat('#,##0');
+  s.getRange(rowNum,7,1,2).setNumberFormat('@');
+  s.getRange(rowNum,1,1,12).setValues([[newCode,phone,amount,shipper,status,method,createdAt,time,lat,lng,acc,map]]);
+  return {order:{
+    code:newCode,phone,amount,shipper,status,method,createdAt,time,
+    acc:acc!==''&&acc!==null&&acc!==undefined?Number(acc):'',map
+  }};
+}
+
+// Giữ tương thích nếu có đơn cũ cần chốt
 function done(q,u){
   const code=normalizeCode(q.code);
   if(!code) throw new Error('Thiếu mã vận đơn');
@@ -217,19 +298,11 @@ function done(q,u){
   if(!u.admin&&String(r[3]).trim()!==u.name) throw new Error('Đơn của shipper khác');
   if(String(r[4]).trim()==='Thành công') throw new Error('Đơn đã giao rồi');
   if(!METHODS.includes(q.method)) throw new Error('Chọn hình thức thu hợp lệ');
-  const hasLat=q.lat!==undefined&&q.lat!==null&&String(q.lat).trim()!=='';
-  const hasLng=q.lng!==undefined&&q.lng!==null&&String(q.lng).trim()!=='';
-  const lat=hasLat?Number(q.lat):NaN, lng=hasLng?Number(q.lng):NaN;
-  if(!Number.isFinite(lat)||!Number.isFinite(lng)||lat<-90||lat>90||lng<-180||lng>180||(lat===0&&lng===0)){
-    throw new Error('Không có tọa độ GPS hợp lệ. Chưa thể đánh dấu giao thành công.');
-  }
-  const accRaw=q.acc!==undefined&&q.acc!==null&&String(q.acc).trim()!==''?Number(q.acc):NaN;
-  const acc=Number.isFinite(accRaw)&&accRaw>=0?Math.round(accRaw):'';
+  const gps=parseGps(q);
   const deliveredAt=now();
-  const mapUrl='https://maps.google.com/?q='+lat+','+lng;
   s.getRange(rowNum,7,1,2).setNumberFormat('@');
-  s.getRange(rowNum,5,1,8).setValues([['Thành công',q.method,r[6],deliveredAt,lat,lng,acc,mapUrl]]);
-  return {time:deliveredAt,map:mapUrl};
+  s.getRange(rowNum,5,1,8).setValues([['Thành công',q.method,r[6],deliveredAt,gps.lat,gps.lng,gps.acc,gps.map]]);
+  return {time:deliveredAt,map:gps.map};
 }
 
 function list(u,q){
@@ -247,12 +320,14 @@ function list(u,q){
     if(!u.admin&&shipper!==u.name) continue;
     const phone=String(r[1]||'').trim();
     const status=String(r[4]||'').trim();
+    const createdAt=fmtDateCell(r[6]);
     const time=fmtDateCell(r[7]);
+    const dayKey=time||createdAt;
     if(search){
       const hay=(code+' '+phone+' '+shipper).toLowerCase();
       if(!hay.includes(search)) continue;
     }else if(day){
-      if(status==='Thành công'&&!time.startsWith(day)) continue;
+      if(!dayKey.startsWith(day)) continue;
     }
     const amt=parseAmount(r[2]);
     out.push({
@@ -262,7 +337,7 @@ function list(u,q){
       shipper,
       status,
       method:String(r[5]||'').trim(),
-      createdAt:fmtDateCell(r[6]),
+      createdAt,
       time,
       acc:r[10]!==''&&r[10]!==null&&r[10]!==undefined?Number(r[10]):'',
       map:String(r[11]||'').trim()
