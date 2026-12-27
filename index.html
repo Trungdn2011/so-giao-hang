@@ -43,7 +43,6 @@ button.sec{background:transparent;color:var(--ink);border:1px solid var(--line)}
 .chip-bar{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:4px 0 8px}
 .chip-bar button{min-height:36px;padding:6px 8px;font-size:.86rem;margin:0}
 .upload-btn{display:block;text-align:center;padding:14px 12px;border-radius:10px;background:var(--go);color:#fff;font-weight:600;cursor:pointer;margin:6px 0}
-.upload-btn.sec-up{background:transparent;color:var(--ink);border:1px dashed var(--go);padding:10px 12px;font-size:.9rem;margin-top:0}
 .upload-btn input{display:none}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0}
 .card-top{display:flex;gap:10px;align-items:flex-start;margin-bottom:6px}
@@ -138,15 +137,11 @@ a{color:inherit}
     </button>
   </div>
 
-  <!-- Nút chính y hệt bản đầu (accept="image/*" multiple) + nút phụ mở Quản lý tệp (không accept) để né lỗi Android Xiaomi Gallery chỉ cho chọn 1 ảnh -->
+  <!-- Duy nhất 1 nút chuẩn accept="image/*" multiple để Chrome gọi thẳng Thư viện Ảnh của máy (không gọi Drive) -->
   <div id="mainUploadWrap">
     <label id="mainUploadBar" class="upload-btn">
       <span id="mainUploadTxt">+ Chọn ảnh đơn hàng (1 hoặc nhiều ảnh)</span>
       <input id="picker" type="file" accept="image/*" multiple onchange="handleSharedUpload(this)">
-    </label>
-    <label id="altUploadBar" class="upload-btn sec-up">
-      <span id="altUploadTxt">+ Chọn nhiều ảnh qua Quản lý tệp (nếu máy chỉ cho chọn 1 ảnh)</span>
-      <input id="pickerAll" type="file" multiple onchange="handleSharedUpload(this)">
     </label>
   </div>
 
@@ -607,18 +602,13 @@ function switchMod(mod){
   document.querySelectorAll('#navGrid [data-mod]').forEach(b=>{
     b.classList.toggle('active',b.getAttribute('data-mod')===mod);
   });
-  const upWrap=$('mainUploadWrap'), upTxt=$('mainUploadTxt'), altTxt=$('altUploadTxt');
+  const upWrap=$('mainUploadWrap'), upTxt=$('mainUploadTxt');
   if(upWrap){
     upWrap.classList.toggle('hide',mod!=='qr'&&mod!=='search');
     if(upTxt){
       upTxt.textContent=mod==='search'
-        ?'+ Chọn 1 hoặc nhiều ảnh đơn hàng tìm vị trí trên bản đồ'
-        :'+ Chọn ảnh đơn hàng (1 hoặc nhiều ảnh)';
-    }
-    if(altTxt){
-      altTxt.textContent=mod==='search'
-        ?'+ Chọn nhiều ảnh qua Quản lý tệp (chạm giữ ảnh để tick nhiều)'
-        :'+ Chọn nhiều ảnh qua Quản lý tệp (nếu máy chỉ cho chọn 1 ảnh)';
+        ?'+ Chọn ảnh đơn hàng từ máy tìm vị trí (1 hoặc nhiều ảnh)'
+        :'+ Chọn ảnh đơn hàng từ máy (1 hoặc nhiều ảnh)';
     }
   }
   if(mod==='qr') updateQrMap();
@@ -669,7 +659,7 @@ $('pin').addEventListener('keydown',e=>{if(e.key==='Enter')login();});
 
 function updateUserHeader(){
   $('who').textContent=U&&U.name?U.name:'';
-  $('roleTxt').textContent=(U&&U.admin?'Quản lý (xem cả nhóm)':'Shipper (chỉ xem đơn mình)')+' · v3.4';
+  $('roleTxt').textContent=(U&&U.admin?'Quản lý (xem cả nhóm)':'Shipper (chỉ xem đơn mình)')+' · v3.5';
   $('repShipperWrap').classList.toggle('hide',!(U&&U.admin));
 }
 
