@@ -6,39 +6,40 @@
 2. Vào **Tiện ích mở rộng > Apps Script**, xóa code mặc định và dán toàn bộ nội dung file `Code.gs`, sau đó lưu lại.
 3. Vào **Cài đặt dự án** (biểu tượng bánh răng) > **Thuộc tính tập lệnh > Thêm thuộc tính tập lệnh**:
    - Thuộc tính: `GEMINI_KEY` — Giá trị: API key lấy từ [Google AI Studio](https://aistudio.google.com/).
-   - *(Tùy chọn)* `GEMINI_MODEL` — Mặc định là `gemini-3.5-flash-lite` (model ổn định, tốc độ nhanh, chi phí thấp theo tài liệu Gemini API).
+   - *(Tùy chọn)* `GEMINI_MODEL` — Mặc định là `gemini-3.5-flash-lite`.
 4. Quay lại trình soạn thảo, chọn hàm `setup` ở thanh công cụ trên cùng, bấm **Chạy** và cấp quyền truy cập Sheet + dịch vụ ngoài.
-   - Hàm này tạo 2 trang tính: `DonHang` (12 cột) và `Shipper` (3 cột), tự định dạng Text cho mã vận đơn, SĐT, PIN và giờ.
-5. Mở trang tính `Shipper`, điền danh sách tài khoản từ dòng 2:
-   - Cột A (`Tên`): tên shipper hoặc quản lý.
-   - Cột B (`PIN`): mã PIN (nên dùng 6 chữ số).
-   - Cột C (`Quản lý (x)`): đánh chữ `x` cho người quản lý (xem được cả nhóm); shipper thường để trống.
+   - Hàm này tạo/cập nhật 3 trang tính:
+     - `DonHang` (13 cột, gồm thêm cột **Ghi chú vị trí**)
+     - `Shipper` (3 cột: Tên, PIN, Quản lý `x`)
+     - `KhachHang` (10 cột lưu danh bạ SĐT, tên, địa chỉ, ghi chú vị trí, tọa độ GPS)
+5. Mở trang tính `Shipper`, điền danh sách tài khoản từ dòng 2 (`Tên`, `PIN` 6 số, đánh `x` ở cột C cho người quản lý).
 6. Vào **Triển khai > Triển khai mới > Ứng dụng web**:
    - Thực thi với tư cách: **Tôi**
    - Ai có quyền truy cập: **Bất kỳ ai**
    - Bấm **Triển khai** và sao chép URL dạng `https://script.google.com/macros/s/.../exec`.
-   - *(Kiểm tra nhanh)* Mở URL này trên trình duyệt, thấy `{"ok":true,"service":"SoGiaoHang",...}` là đã chạy đúng.
 
-> Khi sửa `Code.gs` về sau: chọn **Triển khai > Quản lý bản triển khai > Sửa > Phiên bản mới** để URL không bị đổi.
+> Khi cập nhật `Code.gs` bản mới: dán đè `Code.gs` → chạy lại `setup()` 1 lần (để bổ sung trang `KhachHang` và tiêu đề cột `Ghi chú vị trí`, không làm mất dữ liệu cũ) → **Triển khai > Quản lý bản triển khai > Sửa > Phiên bản mới > Triển khai**.
 
-## 2. Đưa `index.html` lên GitHub Pages
+## 2. Đưa lên GitHub Pages
 
-1. Mở `index.html`, thay dòng:
-   ```js
-   const API='DÁN_URL_APPS_SCRIPT_VÀO_ĐÂY';
-   ```
-   bằng URL Web App vừa sao chép ở bước 1.6.
-2. Tạo kho GitHub (repository) và đẩy `index.html` (cùng `Code.gs`, `HUONG-DAN.md`, `.gitignore`) lên nhánh `main`.
+1. Đảm bảo dòng `const API` trong `index.html` khớp URL Web App ở bước 1.6.
+2. Đẩy 4 tệp sạch (`index.html`, `Code.gs`, `HUONG-DAN.md`, `.gitignore`) lên nhánh `main` của repo GitHub.
    - **Tuyệt đối không** đưa `GEMINI_KEY`, PIN, ảnh đơn hàng hay SĐT khách vào repo.
-3. Trong repo GitHub, vào **Settings > Pages**:
-   - Source: **Deploy from a branch**
-   - Branch: `main` / `/ (root)` > bấm **Save**.
-4. Sau 1–2 phút, mở link `https://<ten-github>.github.io/<ten-repo>/` trên điện thoại (HTTPS bắt buộc để lấy GPS).
-5. Trên điện thoại, chọn **Thêm vào màn hình chính** để dùng như app.
+3. Bật **Settings > Pages** → **Deploy from a branch** → `main` / `/ (root)` → **Save**.
 
-## 3. Cách sử dụng hằng ngày
+## 3. Cách sử dụng 4 module trên màn hình chính
 
-- **Đăng nhập**: nhập Tên và PIN. Sai quá 5 lần sẽ tạm khóa 10 phút.
-- **Bật GPS trên điện thoại**: bấm **Bật GPS** ở thanh đầu trang (hoặc cho phép khi trình duyệt hỏi quyền Vị trí). App tự hỗ trợ cả định vị GPS lẫn Wi-Fi/4G khi đứng trong nhà; nếu không có GPS sẽ chưa cho lưu đơn.
-- **Tải ảnh & chọn hình thức thu 1 lần là tự lưu**: bấm **+ Chọn ảnh đơn hàng** (1 hoặc nhiều ảnh). App đọc mã vận đơn, hiện **QR của mã vận đơn** ngay bên dưới, SĐT người nhận và tiền phải thu. Kiểm tra/sửa nếu cần rồi bấm chọn **Tiền mặt**, **QR** hoặc **Chuyển khoản** (chỉ ghi lại, không tạo QR thanh toán) — bấm là **tự lưu thẳng Thành công** kèm giờ và GPS (chặn trùng mã).
-- **Đối soát cuối ngày**: chọn **Ngày đối soát** để xem tổng số đơn thành công, tổng tiền, tách theo hình thức thu và tách theo từng shipper. Quản lý xem được cả nhóm, shipper chỉ xem đơn của mình.
+Sau khi đăng nhập và bật **GPS chính xác**, màn hình chính gồm 4 module:
+
+1. **Tạo QR:**
+   - Tải 1 hoặc nhiều ảnh đơn hàng → app đọc mã vận đơn (hiện **mã QR** ngay bên dưới), SĐT người nhận, tiền phải thu.
+   - Tự kiểm tra SĐT trên sổ: báo **SĐT mới** hay **SĐT đã có**; nếu vị trí GPS mới lệch quá **100m** so với vị trí đã lưu sẽ bật **cảnh báo đỏ**, hiển thị cả 2 chấm trên bản đồ phía dưới và cho chọn có cập nhật vị trí mới hay giữ vị trí cũ.
+   - Có ô **Ghi chú vị trí** (VD: *Nhà 2 tầng màu vàng*) và **bản đồ trực quan** phía dưới để kiểm tra vị trí trước khi bấm chọn hình thức thanh toán (`Tiền mặt` / `QR` / `Chuyển khoản`) — bấm chọn là tự lưu thành công luôn.
+2. **Tìm kiếm:**
+   - Tải 1 hoặc nhiều ảnh đơn hàng (hoặc nhập tay SĐT) → app đọc SĐT người nhận và ghim toàn bộ vị trí tìm thấy lên **bản đồ** (kèm ghi chú vị trí và nút **Chỉ đường Google Maps**).
+   - SĐT nào chưa có tọa độ trong sổ sẽ hiện **cảnh báo nổi bật** kèm nút chuyển nhanh sang **Thêm mới khách**.
+3. **Báo cáo:**
+   - Xem tổng số đơn thành công, tổng tiền, tách theo hình thức thanh toán và shipper theo khoảng ngày (`Hôm nay`, `Hôm qua`, `Tháng này`, hoặc chọn `Từ ngày` – `Đến ngày`).
+   - **Quản lý** chọn lọc được tất cả hoặc từng shipper; **shipper thường** chỉ thấy dữ liệu của chính mình.
+4. **Thêm mới khách:**
+   - Tự nhập tay SĐT, tên, địa chỉ, ghi chú vị trí; **tọa độ GPS bắt trực tiếp theo máy** kèm bản đồ kiểm tra (có cảnh báo nếu SĐT đã tồn tại và lệch vị trí cũ).
