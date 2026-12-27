@@ -40,8 +40,8 @@ button.sec{background:transparent;color:var(--ink);border:1px solid var(--line)}
 .m-btn:hover:not(:disabled){background:var(--go-hover)}
 .chip-bar{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:4px 0 8px}
 .chip-bar button{min-height:36px;padding:6px 8px;font-size:.86rem;margin:0}
-.upload-btn{display:block;text-align:center;padding:14px 12px;border-radius:10px;background:var(--go);color:#fff;font-weight:600;cursor:pointer;margin:6px 0}
-.upload-btn input{display:none}
+.upload-btn{display:block;width:100%;text-align:center;padding:14px 12px;border-radius:10px;background:var(--go);color:#fff;font-weight:600;cursor:pointer;margin:6px 0;border:0}
+.file-hidden{position:fixed;left:-9999px;top:-9999px;width:1px;height:1px;opacity:0}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0}
 .card-top{display:flex;gap:10px;align-items:flex-start;margin-bottom:6px}
 .card-top button{width:auto;min-height:34px;padding:6px 12px;margin:0;font-size:.85rem;flex-shrink:0}
@@ -137,10 +137,8 @@ a{color:inherit}
 
   <!-- MODULE 1: TẠO QR (không hiển thị danh sách đơn) -->
   <section id="mod-qr">
-    <label class="upload-btn">
-      + Chọn ảnh đơn hàng (1 hoặc nhiều ảnh)
-      <input id="qrPicker" type="file" accept="image/*" multiple onchange="uploadForQr(this)">
-    </label>
+    <button type="button" class="upload-btn" onclick="openPicker('qrPicker')">+ Chọn ảnh đơn hàng (1 hoặc nhiều ảnh)</button>
+    <input id="qrPicker" class="file-hidden" type="file" accept="image/*" multiple="multiple" onchange="uploadForQr(this)">
     <p id="qrMsg" class="status-line" role="status" aria-live="polite"></p>
     <div id="pending"></div>
 
@@ -162,10 +160,8 @@ a{color:inherit}
 
   <!-- MODULE 2: TÌM KIẾM -->
   <section id="mod-search" class="hide">
-    <label class="upload-btn">
-      + Tải ảnh đơn hàng lấy SĐT lên bản đồ (1 hoặc nhiều ảnh)
-      <input id="searchPicker" type="file" accept="image/*" multiple onchange="uploadForSearch(this)">
-    </label>
+    <button type="button" class="upload-btn" onclick="openPicker('searchPicker')">+ Tải ảnh đơn hàng lấy SĐT lên bản đồ (chọn nhiều ảnh)</button>
+    <input id="searchPicker" class="file-hidden" type="file" accept="image/*" multiple="multiple" onchange="uploadForSearch(this)">
     <div class="row">
       <input id="searchPhoneInput" inputmode="tel" placeholder="Hoặc nhập nhanh SĐT người nhận">
       <button type="button" class="fit" style="padding:11px 16px" onclick="searchSinglePhone()">Tìm</button>
@@ -705,6 +701,14 @@ async function shrink(file){
 }
 function openPreview(url){$('previewImg').src=url;$('previewModal').classList.remove('hide');}
 function closePreview(){$('previewModal').classList.add('hide');$('previewImg').src='';}
+function openPicker(id){
+  const el=$(id);
+  if(!el||el.disabled) return;
+  el.multiple=true;
+  el.setAttribute('multiple','multiple');
+  el.value='';
+  el.click();
+}
 
 // ========== MODULE 1: TẠO QR ==========
 function renderPhoneCompareBox(container,foundObj,onToggleCompare){
@@ -911,60 +915,62 @@ function addOrderCard(d,previewUrl,fileName,err=''){
 
 // ========== MODULE 2: TÌM KIẾM ==========
 async function uploadForSearch(input){
-  const files=[...input.files];
+  const files=[...(input.files||[])];
   if(!files.length) return;
   input.disabled=true;
-  const extracted=[];
-  let readErr=0;
-  for(const [i,f] of files.entries()){
-    setMsg('searchMsg',`Đang đọc ảnh ${i+1}/${files.length} để lấy SĐT người nhận...`);
-    try{
-      const b64=await shrink(f);
-      const r=await api('read',{image:b64});
-      const d=r.data||{};
-      const phone=normalizePhoneLocal(d.phone);
-      extracted.push({
-        fileName:f.name,
-        code:d.code||'',
-        phone,
-        rawPhone:d.phone||'',
-        receiverName:d.receiverName||'',
-        address:d.address||'',
-        amount:d.amount
-      });
-    }catch(e){
-      if(e.authError){input.disabled=false;input.value='';logout(e.message);return;}
-      readErr++;
-      extracted.push({fileName:f.name,phone:'',err:e.message});
+  let foundCnt=0, missCnt=0, readErr=0, isLegacy=false;
+  try{
+    for(const [i,f] of files.entries()){
+      setMsg('searchMsg',`Đã chọn ${files.length} ảnh · Đang đọc & tra vị trí ảnh ${i+1}/${files.length}...`);
+      let item={fileName:f.name,code:'',phone:'',rawPhone:'',receiverName:'',address:'',amount:''};
+      try{
+        const b64=await shrink(f);
+        const r=await api('read',{image:b64});
+        const d=r.data||{};
+        item={
+          fileName:f.name,
+          code:d.code||'',
+          phone:normalizePhoneLocal(d.phone),
+          rawPhone:d.phone||'',
+          receiverName:d.receiverName||'',
+          address:d.address||'',
+          amount:d.amount
+        };
+      }catch(e){
+        if(e.authError){logout(e.message);return;}
+        readErr++;
+        missCnt++;
+        searchItems.push({...item,found:false,customer:null,err:e.message});
+        renderSearchResults();
+        continue;
+      }
+
+      if(item.phone.length>=8){
+        try{
+          const lr=await lookupPhonesSmart([item.phone]);
+          if(lr.legacyBackend) isLegacy=true;
+          const info=lr.results&&lr.results[item.phone];
+          const ok=Boolean(info&&info.found);
+          if(ok) foundCnt++; else missCnt++;
+          searchItems.push({...item,found:ok,customer:ok?info:null});
+        }catch(e){
+          if(e.authError){logout(e.message);return;}
+          missCnt++;
+          searchItems.push({...item,found:false,customer:null,err:e.message});
+        }
+      }else{
+        missCnt++;
+        searchItems.push({...item,found:false,customer:null});
+      }
+      renderSearchMap();
+      renderSearchResults();
     }
+    const legacyNote=isLegacy?' (Apps Script chưa cập nhật Phiên bản mới nên chưa có ghi chú vị trí)':'';
+    setMsg('searchMsg',`Đã tra xong ${files.length} ảnh: ${foundCnt} có trên bản đồ, ${missCnt} chưa có vị trí${readErr?` (${readErr} ảnh lỗi đọc)`:''}.${legacyNote}`,missCnt>0);
+  }finally{
+    input.disabled=false;
+    input.value='';
   }
-  const phones=[...new Set(extracted.map(x=>x.phone).filter(p=>p.length>=8))];
-  let lookupMap={}, isLegacy=false;
-  if(phones.length){
-    setMsg('searchMsg',`Đang tra vị trí của ${phones.length} SĐT trên sổ...`);
-    try{
-      const r=await lookupPhonesSmart(phones);
-      lookupMap=r.results||{};
-      isLegacy=Boolean(r.legacyBackend);
-    }catch(e){
-      if(e.authError){input.disabled=false;input.value='';logout(e.message);return;}
-      setMsg('searchMsg',e.message,true);
-      input.disabled=false;input.value='';
-      return;
-    }
-  }
-  extracted.forEach(item=>{
-    const info=item.phone?lookupMap[item.phone]:null;
-    searchItems.push({...item,found:Boolean(info&&info.found),customer:info&&info.found?info:null});
-  });
-  const foundCnt=extracted.filter(x=>x.phone&&lookupMap[x.phone]&&lookupMap[x.phone].found).length;
-  const missCnt=extracted.length-foundCnt;
-  const legacyNote=isLegacy?' (Apps Script chưa cập nhật Phiên bản mới nên chưa có ghi chú vị trí)':'';
-  setMsg('searchMsg',`Đã tra ${extracted.length} ảnh: ${foundCnt} có trên bản đồ, ${missCnt} chưa có vị trí${readErr?` (${readErr} ảnh lỗi đọc)`:''}.${legacyNote}`,missCnt>0);
-  renderSearchMap();
-  renderSearchResults();
-  input.disabled=false;
-  input.value='';
 }
 
 async function searchSinglePhone(){
