@@ -43,6 +43,7 @@ button.sec{background:transparent;color:var(--ink);border:1px solid var(--line)}
 .chip-bar{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:4px 0 8px}
 .chip-bar button{min-height:36px;padding:6px 8px;font-size:.86rem;margin:0}
 .upload-btn{display:block;text-align:center;padding:14px 12px;border-radius:10px;background:var(--go);color:#fff;font-weight:600;cursor:pointer;margin:6px 0}
+.upload-btn.sec-up{background:transparent;color:var(--ink);border:1px dashed var(--go);padding:10px 12px;font-size:.9rem;margin-top:0}
 .upload-btn input{display:none}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0}
 .card-top{display:flex;gap:10px;align-items:flex-start;margin-bottom:6px}
@@ -137,11 +138,17 @@ a{color:inherit}
     </button>
   </div>
 
-  <!-- Giữ đúng 100% cấu trúc label bọc input của phiên bản đầu (chọn nhiều ảnh ổn định) dùng chung cho Module 1 và Module 2 -->
-  <label id="mainUploadBar" class="upload-btn">
-    <span id="mainUploadTxt">+ Chọn ảnh đơn hàng (1 hoặc nhiều ảnh)</span>
-    <input id="picker" type="file" accept="image/*" multiple onchange="handleSharedUpload(this)">
-  </label>
+  <!-- Nút chính y hệt bản đầu (accept="image/*" multiple) + nút phụ mở Quản lý tệp (không accept) để né lỗi Android Xiaomi Gallery chỉ cho chọn 1 ảnh -->
+  <div id="mainUploadWrap">
+    <label id="mainUploadBar" class="upload-btn">
+      <span id="mainUploadTxt">+ Chọn ảnh đơn hàng (1 hoặc nhiều ảnh)</span>
+      <input id="picker" type="file" accept="image/*" multiple onchange="handleSharedUpload(this)">
+    </label>
+    <label id="altUploadBar" class="upload-btn sec-up">
+      <span id="altUploadTxt">+ Chọn nhiều ảnh qua Quản lý tệp (nếu máy chỉ cho chọn 1 ảnh)</span>
+      <input id="pickerAll" type="file" multiple onchange="handleSharedUpload(this)">
+    </label>
+  </div>
 
   <!-- MODULE 1: TẠO QR (không hiển thị danh sách đơn) -->
   <section id="mod-qr">
@@ -600,13 +607,18 @@ function switchMod(mod){
   document.querySelectorAll('#navGrid [data-mod]').forEach(b=>{
     b.classList.toggle('active',b.getAttribute('data-mod')===mod);
   });
-  const upBar=$('mainUploadBar'), upTxt=$('mainUploadTxt');
-  if(upBar){
-    upBar.classList.toggle('hide',mod!=='qr'&&mod!=='search');
+  const upWrap=$('mainUploadWrap'), upTxt=$('mainUploadTxt'), altTxt=$('altUploadTxt');
+  if(upWrap){
+    upWrap.classList.toggle('hide',mod!=='qr'&&mod!=='search');
     if(upTxt){
       upTxt.textContent=mod==='search'
-        ?'+ Chọn 1 hoặc nhiều ảnh đơn hàng để tìm vị trí trên bản đồ'
+        ?'+ Chọn 1 hoặc nhiều ảnh đơn hàng tìm vị trí trên bản đồ'
         :'+ Chọn ảnh đơn hàng (1 hoặc nhiều ảnh)';
+    }
+    if(altTxt){
+      altTxt.textContent=mod==='search'
+        ?'+ Chọn nhiều ảnh qua Quản lý tệp (chạm giữ ảnh để tick nhiều)'
+        :'+ Chọn nhiều ảnh qua Quản lý tệp (nếu máy chỉ cho chọn 1 ảnh)';
     }
   }
   if(mod==='qr') updateQrMap();
@@ -657,7 +669,7 @@ $('pin').addEventListener('keydown',e=>{if(e.key==='Enter')login();});
 
 function updateUserHeader(){
   $('who').textContent=U&&U.name?U.name:'';
-  $('roleTxt').textContent=(U&&U.admin?'Quản lý (xem cả nhóm)':'Shipper (chỉ xem đơn mình)')+' · v3.3';
+  $('roleTxt').textContent=(U&&U.admin?'Quản lý (xem cả nhóm)':'Shipper (chỉ xem đơn mình)')+' · v3.4';
   $('repShipperWrap').classList.toggle('hide',!(U&&U.admin));
 }
 
@@ -715,7 +727,10 @@ async function shrink(file){
 function openPreview(url){$('previewImg').src=url;$('previewModal').classList.remove('hide');}
 function closePreview(){$('previewModal').classList.add('hide');$('previewImg').src='';}
 function isImageFile(f){
-  return Boolean(f&&((f.type&&f.type.startsWith('image/'))||/\.(jpe?g|png|webp|heic|heif|bmp|gif)$/i.test(f.name||'')));
+  if(!f) return false;
+  if(f.type) return f.type.startsWith('image/');
+  // Nếu trình duyệt Android trả f.type rỗng, vẫn cho phép đọc trừ khi rõ ràng là tệp không phải ảnh
+  return !/\.(pdf|mp4|mov|avi|mp3|zip|rar|doc|docx|xls|xlsx|txt|apk)$/i.test(f.name||'');
 }
 function handleSharedUpload(input){
   if(activeMod==='search') uploadForSearch(input);
@@ -938,11 +953,12 @@ async function uploadForSearch(input){
   const allFiles=[...(input.files||[])];
   const files=allFiles.filter(isImageFile);
   if(!files.length){
-    if(allFiles.length) setMsg('searchMsg','Vui lòng chọn tệp ảnh (.jpg, .png, .webp...).',true);
+    if(allFiles.length) setMsg('searchMsg','Vui lòng chọn tệp ảnh (vừa chọn '+allFiles.length+' tệp không phải ảnh).',true);
     input.value='';
     return;
   }
   input.disabled=true;
+  setMsg('searchMsg',`Máy vừa trả về ${files.length} ảnh. Bắt đầu đọc ảnh 1/${files.length}...`);
   let foundCnt=0, missCnt=0, readErr=0, isLegacy=false;
   try{
     for(const [i,f] of files.entries()){
