@@ -138,7 +138,7 @@ a{color:inherit}
   <!-- MODULE 1: TẠO QR (không hiển thị danh sách đơn) -->
   <section id="mod-qr">
     <button type="button" class="upload-btn" onclick="openPicker('qrPicker')">+ Chọn ảnh đơn hàng (1 hoặc nhiều ảnh)</button>
-    <input id="qrPicker" class="file-hidden" type="file" accept="image/*" multiple="multiple" onchange="uploadForQr(this)">
+    <input id="qrPicker" class="file-hidden" type="file" multiple="multiple" onchange="uploadForQr(this)">
     <p id="qrMsg" class="status-line" role="status" aria-live="polite"></p>
     <div id="pending"></div>
 
@@ -161,7 +161,8 @@ a{color:inherit}
   <!-- MODULE 2: TÌM KIẾM -->
   <section id="mod-search" class="hide">
     <button type="button" class="upload-btn" onclick="openPicker('searchPicker')">+ Tải ảnh đơn hàng lấy SĐT lên bản đồ (chọn nhiều ảnh)</button>
-    <input id="searchPicker" class="file-hidden" type="file" accept="image/*" multiple="multiple" onchange="uploadForSearch(this)">
+    <input id="searchPicker" class="file-hidden" type="file" multiple="multiple" onchange="uploadForSearch(this)">
+    <div id="androidPickHint" class="muted hide" style="font-size:.82rem;margin:-2px 0 6px">Mẹo chọn nhiều ảnh: chọn mục <b>Tệp / Ảnh</b>, chạm giữ 1 ảnh rồi tick thêm các ảnh khác → bấm <b>Chọn</b>.</div>
     <div class="row">
       <input id="searchPhoneInput" inputmode="tel" placeholder="Hoặc nhập nhanh SĐT người nhận">
       <button type="button" class="fit" style="padding:11px 16px" onclick="searchSinglePhone()">Tìm</button>
@@ -662,6 +663,16 @@ function start(){
   $('app').className='';
   updateUserHeader();
   populateShipperSelect(shipperList);
+  // Trên Android (đặc biệt Xiaomi MIUI/HyperOS), bỏ accept="image/*" để tránh app Bộ sưu tập chặn chọn nhiều ảnh; trên iPhone giữ accept="image/*"
+  const isAnd=isAndroidDevice();
+  ['qrPicker','searchPicker'].forEach(id=>{
+    const el=$(id);
+    if(!el) return;
+    if(isAnd) el.removeAttribute('accept');
+    else el.setAttribute('accept','image/*');
+  });
+  const hint=$('androidPickHint');
+  if(hint) hint.classList.toggle('hide',!isAnd);
   setReportRange('today',false);
   switchMod('qr');
   showGpsGate('Ứng dụng yêu cầu bật GPS chính xác trên điện thoại trước khi sử dụng.');
@@ -701,11 +712,16 @@ async function shrink(file){
 }
 function openPreview(url){$('previewImg').src=url;$('previewModal').classList.remove('hide');}
 function closePreview(){$('previewModal').classList.add('hide');$('previewImg').src='';}
+function isImageFile(f){
+  return Boolean(f&&((f.type&&f.type.startsWith('image/'))||/\.(jpe?g|png|webp|heic|heif|bmp|gif)$/i.test(f.name||'')));
+}
 function openPicker(id){
   const el=$(id);
   if(!el||el.disabled) return;
   el.multiple=true;
   el.setAttribute('multiple','multiple');
+  if(isAndroidDevice()) el.removeAttribute('accept');
+  else el.setAttribute('accept','image/*');
   el.value='';
   el.click();
 }
@@ -739,26 +755,34 @@ function refreshPendingGpsAlerts(){
 }
 
 async function uploadForQr(input){
-  const files=[...input.files];
-  if(!files.length) return;
+  const allFiles=[...(input.files||[])];
+  const files=allFiles.filter(isImageFile);
+  if(!files.length){
+    if(allFiles.length) setMsg('qrMsg','Vui lòng chọn tệp ảnh (.jpg, .png, .webp...).',true);
+    input.value='';
+    return;
+  }
   input.disabled=true;
   let bad=0;
-  for(const [i,f] of files.entries()){
-    setMsg('qrMsg',`Đang đọc ảnh ${i+1}/${files.length}...`);
-    const previewUrl=URL.createObjectURL(f);
-    try{
-      const b64=await shrink(f);
-      const r=await api('read',{image:b64});
-      addOrderCard(r.data||{},previewUrl,f.name,'');
-    }catch(e){
-      if(e.authError){URL.revokeObjectURL(previewUrl);input.disabled=false;input.value='';logout(e.message);return;}
-      bad++;
-      addOrderCard({},previewUrl,f.name,e.message);
+  try{
+    for(const [i,f] of files.entries()){
+      setMsg('qrMsg',`Đang đọc ảnh ${i+1}/${files.length}...`);
+      const previewUrl=URL.createObjectURL(f);
+      try{
+        const b64=await shrink(f);
+        const r=await api('read',{image:b64});
+        addOrderCard(r.data||{},previewUrl,f.name,'');
+      }catch(e){
+        if(e.authError){URL.revokeObjectURL(previewUrl);logout(e.message);return;}
+        bad++;
+        addOrderCard({},previewUrl,f.name,e.message);
+      }
     }
+    setMsg('qrMsg',`Đã đọc ${files.length-bad}/${files.length} ảnh. Kiểm tra vị trí bản đồ, nhập ghi chú nếu cần rồi chọn hình thức thanh toán để lưu.`,bad>0);
+  }finally{
+    input.disabled=false;
+    input.value='';
   }
-  setMsg('qrMsg',`Đã đọc ${files.length-bad}/${files.length} ảnh. Kiểm tra vị trí bản đồ, nhập ghi chú nếu cần rồi chọn hình thức thanh toán để lưu.`,bad>0);
-  input.disabled=false;
-  input.value='';
 }
 
 function addOrderCard(d,previewUrl,fileName,err=''){
@@ -915,8 +939,13 @@ function addOrderCard(d,previewUrl,fileName,err=''){
 
 // ========== MODULE 2: TÌM KIẾM ==========
 async function uploadForSearch(input){
-  const files=[...(input.files||[])];
-  if(!files.length) return;
+  const allFiles=[...(input.files||[])];
+  const files=allFiles.filter(isImageFile);
+  if(!files.length){
+    if(allFiles.length) setMsg('searchMsg','Vui lòng chọn tệp ảnh (.jpg, .png, .webp...).',true);
+    input.value='';
+    return;
+  }
   input.disabled=true;
   let foundCnt=0, missCnt=0, readErr=0, isLegacy=false;
   try{
