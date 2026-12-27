@@ -1,5 +1,7 @@
 <!doctype html><html lang="vi"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
 <title>Sổ giao hàng</title>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
@@ -40,8 +42,8 @@ button.sec{background:transparent;color:var(--ink);border:1px solid var(--line)}
 .m-btn:hover:not(:disabled){background:var(--go-hover)}
 .chip-bar{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:4px 0 8px}
 .chip-bar button{min-height:36px;padding:6px 8px;font-size:.86rem;margin:0}
-.upload-btn{display:block;width:100%;text-align:center;padding:14px 12px;border-radius:10px;background:var(--go);color:#fff;font-weight:600;cursor:pointer;margin:6px 0;border:0}
-#sharedPicker{display:none}
+.upload-btn{display:block;text-align:center;padding:14px 12px;border-radius:10px;background:var(--go);color:#fff;font-weight:600;cursor:pointer;margin:6px 0}
+.upload-btn input{display:none}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin:10px 0}
 .card-top{display:flex;gap:10px;align-items:flex-start;margin-bottom:6px}
 .card-top button{width:auto;min-height:34px;padding:6px 12px;margin:0;font-size:.85rem;flex-shrink:0}
@@ -135,12 +137,14 @@ a{color:inherit}
     </button>
   </div>
 
-  <!-- Dùng chung 1 input file native y hệt bản đầu tiên (luôn ở ngoài tab ẩn) để chọn nhiều ảnh ổn định trên cả Tạo QR và Tìm kiếm -->
-  <input id="sharedPicker" type="file" accept="image/*" multiple onchange="handleSharedUpload(this)">
+  <!-- Giữ đúng 100% cấu trúc label bọc input của phiên bản đầu (chọn nhiều ảnh ổn định) dùng chung cho Module 1 và Module 2 -->
+  <label id="mainUploadBar" class="upload-btn">
+    <span id="mainUploadTxt">+ Chọn ảnh đơn hàng (1 hoặc nhiều ảnh)</span>
+    <input id="picker" type="file" accept="image/*" multiple onchange="handleSharedUpload(this)">
+  </label>
 
   <!-- MODULE 1: TẠO QR (không hiển thị danh sách đơn) -->
   <section id="mod-qr">
-    <label class="upload-btn" for="sharedPicker">+ Chọn ảnh đơn hàng (1 hoặc nhiều ảnh)</label>
     <p id="qrMsg" class="status-line" role="status" aria-live="polite"></p>
     <div id="pending"></div>
 
@@ -162,7 +166,6 @@ a{color:inherit}
 
   <!-- MODULE 2: TÌM KIẾM -->
   <section id="mod-search" class="hide">
-    <label class="upload-btn" for="sharedPicker">+ Tải ảnh đơn hàng lấy SĐT lên bản đồ (1 hoặc nhiều ảnh)</label>
     <div class="row">
       <input id="searchPhoneInput" inputmode="tel" placeholder="Hoặc nhập nhanh SĐT người nhận">
       <button type="button" class="fit" style="padding:11px 16px" onclick="searchSinglePhone()">Tìm</button>
@@ -597,6 +600,15 @@ function switchMod(mod){
   document.querySelectorAll('#navGrid [data-mod]').forEach(b=>{
     b.classList.toggle('active',b.getAttribute('data-mod')===mod);
   });
+  const upBar=$('mainUploadBar'), upTxt=$('mainUploadTxt');
+  if(upBar){
+    upBar.classList.toggle('hide',mod!=='qr'&&mod!=='search');
+    if(upTxt){
+      upTxt.textContent=mod==='search'
+        ?'+ Chọn 1 hoặc nhiều ảnh đơn hàng để tìm vị trí trên bản đồ'
+        :'+ Chọn ảnh đơn hàng (1 hoặc nhiều ảnh)';
+    }
+  }
   if(mod==='qr') updateQrMap();
   else if(mod==='search') renderSearchMap();
   else if(mod==='report') loadReport();
@@ -645,7 +657,7 @@ $('pin').addEventListener('keydown',e=>{if(e.key==='Enter')login();});
 
 function updateUserHeader(){
   $('who').textContent=U&&U.name?U.name:'';
-  $('roleTxt').textContent=U&&U.admin?'Quản lý (xem cả nhóm)':'Shipper (chỉ xem đơn mình)';
+  $('roleTxt').textContent=(U&&U.admin?'Quản lý (xem cả nhóm)':'Shipper (chỉ xem đơn mình)')+' · v3.3';
   $('repShipperWrap').classList.toggle('hide',!(U&&U.admin));
 }
 
