@@ -69,9 +69,9 @@ button.sec{background:transparent;color:var(--ink);border:1px solid var(--line)}
 #reportTotal hr{border:0;border-top:1px dashed var(--line);margin:8px 0}
 .stat-line{display:flex;justify-content:space-between;gap:8px;padding:2px 0}
 .sub-line{font-size:.85rem;color:var(--muted);margin:0 0 6px}
-.qr-wrap{background:#fff;color:#111;padding:10px;border-radius:10px;width:fit-content;margin:8px auto 10px;text-align:center;border:1px solid var(--line)}
+.qr-wrap{background:#fff;color:#111;padding:14px;border-radius:12px;width:fit-content;margin:10px auto 12px;text-align:center;border:1px solid var(--line)}
 .qr-canvas{display:flex;justify-content:center}
-.qr-code-txt{margin-top:6px;font-family:ui-monospace,monospace;font-weight:700;font-size:.88rem;word-break:break-all}
+.qr-code-txt{margin-top:8px;font-family:ui-monospace,monospace;font-weight:700;font-size:1.05rem;word-break:break-all}
 .map-box{width:100%;height:260px;border-radius:10px;border:1px solid var(--line);margin-top:6px;z-index:1;background:#dbe7df}
 .map-box.tall{height:310px}
 .map-legend{display:flex;flex-wrap:wrap;gap:10px;font-size:.8rem;color:var(--muted);margin-top:6px}
@@ -303,7 +303,7 @@ function fmtDist(m){
   return m>=1000?(m/1000).toFixed(2)+' km':m+' m';
 }
 
-function renderQrInto(el,code,size=150){
+function renderQrInto(el,code,size=200){
   if(!el) return;
   el.innerHTML='';
   const txt=String(code||'').trim().toUpperCase();
@@ -341,6 +341,71 @@ async function api(action,data={}){
     throw err;
   }
   return r;
+}
+
+function parseMapLatLng(mapUrl){
+  const m=/[?&]q=(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/.exec(String(mapUrl||''));
+  if(!m) return null;
+  const lat=Number(m[1]), lng=Number(m[2]);
+  if(!Number.isFinite(lat)||!Number.isFinite(lng)||(lat===0&&lng===0)) return null;
+  return {lat,lng};
+}
+
+// Tra cứu SĐT thông minh: dùng lookup (v3.1), tự fallback sang list nếu Apps Script chưa bấm triển khai Phiên bản mới
+async function lookupPhonesSmart(phones){
+  try{
+    return await api('lookup',{phones});
+  }catch(e){
+    if(!/Hành động không hợp lệ/i.test(e.message)) throw e;
+    const lr=await api('list',{});
+    const list=Array.isArray(lr.orders)?lr.orders:[];
+    const results={};
+    const normSet=new Set(phones.map(normalizePhoneLocal).filter(Boolean));
+    for(let i=list.length-1;i>=0;i--){
+      const o=list[i];
+      const p=normalizePhoneLocal(o.phone);
+      if(!p||!normSet.has(p)||results[p]) continue;
+      const ll=parseMapLatLng(o.map);
+      if(!ll) continue;
+      results[p]={
+        found:true,phone:p,name:'',address:'',note:o.note||'',
+        lat:ll.lat,lng:ll.lng,acc:o.acc||'',map:o.map,
+        updatedAt:o.time||o.createdAt||'',updatedBy:o.shipper||'',source:'DonHang'
+      };
+    }
+    normSet.forEach(p=>{if(!results[p]) results[p]={found:false,phone:p};});
+    return {results,legacyBackend:true};
+  }
+}
+
+// Báo cáo thông minh: dùng report (v3.1), tự fallback sang list nếu Apps Script chưa bấm triển khai Phiên bản mới
+async function reportSmart({fromDay,toDay,shipper}){
+  try{
+    return await api('report',{fromDay,toDay,shipper});
+  }catch(e){
+    if(!/Hành động không hợp lệ/i.test(e.message)) throw e;
+    const lr=await api('list',{});
+    const all=Array.isArray(lr.orders)?lr.orders:[];
+    const shippers=[...new Set(all.map(o=>o.shipper).filter(Boolean))];
+    const filtered=all.filter(o=>{
+      if(o.status!=='Thành công') return false;
+      if(shipper&&o.shipper!==shipper) return false;
+      const d=String(o.time||o.createdAt||'').slice(0,10);
+      if(fromDay&&d<fromDay) return false;
+      if(toDay&&d>toDay) return false;
+      return true;
+    });
+    return {orders:filtered,shippers,name:lr.name,admin:lr.admin,legacyBackend:true};
+  }
+}
+
+// Lưu đơn thông minh: gọi save (v3.1), tự fallback gọi thêm done nếu Apps Script đang ở bản v1
+async function saveOrderSmart(payload){
+  const r=await api('save',payload);
+  if(r.order&&r.order.status==='Thành công') return r;
+  const savedCode=(r.order&&r.order.code)||String(payload.code||'').trim().toUpperCase();
+  await api('done',{code:savedCode,method:payload.method,lat:payload.lat,lng:payload.lng,acc:payload.acc});
+  return {...r,customerStatus:'created',legacyBackend:true};
 }
 
 // ========== GPS CHÍNH XÁC ==========
@@ -748,7 +813,7 @@ function addOrderCard(d,previewUrl,fileName,err=''){
   const syncQr=()=>{
     const c=codeIn.value.trim().toUpperCase();
     qrTxt.textContent=c;
-    renderQrInto(qrBox,c,150);
+    renderQrInto(qrBox,c,200);
   };
   const syncAmt=()=>{
     const c=amtIn.value.trim().replace(/[.,đ₫\s]/gi,'');
@@ -771,7 +836,7 @@ function addOrderCard(d,previewUrl,fileName,err=''){
     }
     alertBox.innerHTML='<div class="muted">Đang kiểm tra SĐT trên sổ...</div>';
     try{
-      const r=await api('lookup',{phones:[p]});
+      const r=await lookupPhonesSmart([p]);
       foundCustomer=(r.results&&r.results[p])||{found:false,phone:p};
       if(foundCustomer.found&&foundCustomer.note&&!noteIn.value.trim()){
         noteIn.value=foundCustomer.note;
@@ -822,7 +887,7 @@ function addOrderCard(d,previewUrl,fileName,err=''){
     statusEl.textContent='Đang bắt GPS chính xác & lưu ('+method+')...';
 
     requestHighAccuracyGps(false)
-      .then(gps=>api('save',{
+      .then(gps=>saveOrderSmart({
         code,phone,amount:cleanedAmt,method,note,
         receiverName:d.receiverName||'',address:d.address||'',
         updateCustomer,lat:gps.lat,lng:gps.lng,acc:gps.acc
@@ -874,12 +939,13 @@ async function uploadForSearch(input){
     }
   }
   const phones=[...new Set(extracted.map(x=>x.phone).filter(p=>p.length>=8))];
-  let lookupMap={};
+  let lookupMap={}, isLegacy=false;
   if(phones.length){
     setMsg('searchMsg',`Đang tra vị trí của ${phones.length} SĐT trên sổ...`);
     try{
-      const r=await api('lookup',{phones});
+      const r=await lookupPhonesSmart(phones);
       lookupMap=r.results||{};
+      isLegacy=Boolean(r.legacyBackend);
     }catch(e){
       if(e.authError){input.disabled=false;input.value='';logout(e.message);return;}
       setMsg('searchMsg',e.message,true);
@@ -893,7 +959,8 @@ async function uploadForSearch(input){
   });
   const foundCnt=extracted.filter(x=>x.phone&&lookupMap[x.phone]&&lookupMap[x.phone].found).length;
   const missCnt=extracted.length-foundCnt;
-  setMsg('searchMsg',`Đã tra ${extracted.length} ảnh: ${foundCnt} có trên bản đồ, ${missCnt} chưa có vị trí${readErr?` (${readErr} ảnh lỗi đọc)`:''}.`,missCnt>0);
+  const legacyNote=isLegacy?' (Apps Script chưa cập nhật Phiên bản mới nên chưa có ghi chú vị trí)':'';
+  setMsg('searchMsg',`Đã tra ${extracted.length} ảnh: ${foundCnt} có trên bản đồ, ${missCnt} chưa có vị trí${readErr?` (${readErr} ảnh lỗi đọc)`:''}.${legacyNote}`,missCnt>0);
   renderSearchMap();
   renderSearchResults();
   input.disabled=false;
@@ -906,7 +973,7 @@ async function searchSinglePhone(){
   if(phone.length<8){setMsg('searchMsg','Nhập SĐT người nhận hợp lệ (ít nhất 8 số).',true);return;}
   setMsg('searchMsg','Đang tìm SĐT '+phone+'...');
   try{
-    const r=await api('lookup',{phones:[phone]});
+    const r=await lookupPhonesSmart([phone]);
     const info=r.results&&r.results[phone];
     searchItems.unshift({fileName:'Tìm trực tiếp',code:'',phone,found:Boolean(info&&info.found),customer:info&&info.found?info:null});
     setMsg('searchMsg',info&&info.found?`Đã tìm thấy vị trí của ${phone} trên bản đồ.`:`Cảnh báo: Chưa có vị trí nào lưu cho SĐT ${phone}.`,!(info&&info.found));
@@ -1040,7 +1107,7 @@ async function loadReport(){
   const shipper=U&&U.admin?$('repShipper').value:'';
   setMsg('repMsg','Đang tải báo cáo...');
   try{
-    const r=await api('report',{fromDay,toDay,shipper});
+    const r=await reportSmart({fromDay,toDay,shipper});
     reportOrders=Array.isArray(r.orders)?r.orders:[];
     if(r.name){
       U.name=r.name;U.admin=Boolean(r.admin);
@@ -1135,7 +1202,7 @@ function onCustPhoneInput(){
   }
   custLookupTimer=setTimeout(async()=>{
     try{
-      const r=await api('lookup',{phones:[p]});
+      const r=await lookupPhonesSmart([p]);
       custExisting=(r.results&&r.results[p])||{found:false,phone:p};
       if(custExisting.found){
         if(!$('cName').value.trim()&&custExisting.name) $('cName').value=custExisting.name;
