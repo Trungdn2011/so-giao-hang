@@ -1,28 +1,24 @@
-const HEAD=['Mã vận đơn','SĐT nhận','Tiền phải thu','Shipper','Trạng thái','Hình thức thu','Giờ tạo','Giờ giao','Vĩ độ','Kinh độ','Sai số (m)','Bản đồ','Ghi chú vị trí'];
-const CUST_HEAD=['SĐT','Tên khách','Địa chỉ','Ghi chú vị trí','Vĩ độ','Kinh độ','Sai số (m)','Bản đồ','Cập nhật lúc','Người cập nhật'];
+const HEAD=['Mã vận đơn','SĐT nhận','Tiền phải thu','Shipper','Trạng thái','Hình thức thu','Giờ tạo','Giờ giao','Vĩ độ','Kinh độ','Sai số (m)','Bản đồ','Ghi chú vị trí','Tên khách','Địa chỉ'];
 const METHODS=['QR','Tiền mặt','Chuyển khoản'];
 const TZ='Asia/Ho_Chi_Minh';
 const DEFAULT_MODEL='gemini-3.5-flash-lite';
+const KEEP_OLD_TAG='[Giữ vị trí cũ]';
 const prop=k=>PropertiesService.getScriptProperties().getProperty(k);
 const now=()=>Utilities.formatDate(new Date(),TZ,'yyyy-MM-dd HH:mm:ss');
 
-// Chạy hàm này 1 lần để tạo/cập nhật 3 trang tính: DonHang, Shipper, KhachHang
+// Chạy hàm này 1 lần để tạo/cập nhật 2 trang tính: DonHang và Shipper
 function setup(){
   const ss=SpreadsheetApp.getActive();
   [
     ['DonHang',HEAD],
-    ['Shipper',['Tên','PIN','Quản lý (x)']],
-    ['KhachHang',CUST_HEAD]
+    ['Shipper',['Tên','PIN','Quản lý (x)']]
   ].forEach(([n,h])=>{
     const s=ss.getSheetByName(n)||ss.insertSheet(n);
     s.getRange('A:B').setNumberFormat('@');
     if(n==='DonHang'){
       s.getRange('C:C').setNumberFormat('#,##0');
       s.getRange('G:H').setNumberFormat('@');
-      s.getRange('M:M').setNumberFormat('@');
-    }else if(n==='KhachHang'){
-      s.getRange('A:D').setNumberFormat('@');
-      s.getRange('I:J').setNumberFormat('@');
+      s.getRange('M:O').setNumberFormat('@');
     }else{
       s.getRange('C:C').setNumberFormat('@');
     }
@@ -36,7 +32,7 @@ function jsonOut(obj){
 }
 
 function doGet(){
-  return jsonOut({ok:true,service:'SoGiaoHang',version:'3.0',time:now()});
+  return jsonOut({ok:true,service:'SoGiaoHang',version:'3.1',time:now()});
 }
 
 function doPost(e){
@@ -87,12 +83,12 @@ function getShipperNames(){
   if(!sh||sh.getLastRow()<=1) return [];
   const rows=sh.getRange(2,1,sh.getLastRow()-1,1).getDisplayValues();
   const seen={};
-  const list=[];
+  const out=[];
   for(let i=0;i<rows.length;i++){
     const name=String(rows[i][0]||'').trim();
-    if(name&&!seen[name]){seen[name]=true;list.push(name);}
+    if(name&&!seen[name]){seen[name]=true;out.push(name);}
   }
-  return list;
+  return out;
 }
 
 function auth(q){
@@ -183,17 +179,10 @@ function sheet(){
   return s;
 }
 
-function customerSheet(autoCreate){
-  const ss=SpreadsheetApp.getActive();
-  let s=ss.getSheetByName('KhachHang');
-  if(!s&&autoCreate){
-    s=ss.insertSheet('KhachHang');
-    s.getRange('A:D').setNumberFormat('@');
-    s.getRange('I:J').setNumberFormat('@');
-    s.getRange(1,1,1,CUST_HEAD.length).setValues([CUST_HEAD]).setFontWeight('bold');
-    s.setFrozenRows(1);
+function ensureDonHangHeaders(s){
+  if(s.getLastColumn()<HEAD.length){
+    s.getRange(1,1,1,HEAD.length).setValues([HEAD]).setFontWeight('bold');
   }
-  return s;
 }
 
 function normalizeCode(v){
@@ -251,7 +240,7 @@ function validCoord(lat,lng){
   return Number.isFinite(lat)&&Number.isFinite(lng)&&lat>=-90&&lat<=90&&lng>=-180&&lng<=180&&!(lat===0&&lng===0);
 }
 
-// Tra cứu 1 hoặc nhiều SĐT trong KhachHang (fallback sang đơn có GPS mới nhất trong DonHang)
+// Tra cứu 1 hoặc nhiều SĐT trực tiếp trên trang DonHang (lấy bản ghi có GPS chuẩn mới nhất)
 function lookupCustomers(q){
   const rawList=Array.isArray(q.phones)?q.phones:(q.phone?[q.phone]:[]);
   const phones=[];
@@ -261,121 +250,52 @@ function lookupCustomers(q){
     if(p&&!seen[p]){seen[p]=true;phones.push(p);}
   }
   const results={};
+  const fallback={};
   if(!phones.length) return {results};
 
-  const cs=customerSheet(false);
-  if(cs&&cs.getLastRow()>1){
-    const rows=cs.getRange(2,1,cs.getLastRow()-1,CUST_HEAD.length).getValues();
-    for(let i=0;i<rows.length;i++){
+  const s=sheet();
+  const last=s.getLastRow();
+  if(last>1){
+    const cols=Math.min(Math.max(s.getLastColumn(),12),HEAD.length);
+    const rows=s.getRange(2,1,last-1,cols).getValues();
+    for(let i=rows.length-1;i>=0;i--){
       const r=rows[i];
-      const p=normalizePhone(r[0]);
-      if(!p||!seen[p]) continue;
-      const lat=Number(r[4]), lng=Number(r[5]);
+      const p=normalizePhone(r[1]);
+      if(!p||!seen[p]||results[p]) continue;
+      const lat=Number(r[8]), lng=Number(r[9]);
       if(!validCoord(lat,lng)) continue;
-      results[p]={
+      const rawNote=String(r[12]||'').trim();
+      const isKeptOld=rawNote.startsWith(KEEP_OLD_TAG);
+      const cleanNote=isKeptOld?rawNote.slice(KEEP_OLD_TAG.length).trim():rawNote;
+      const entry={
         found:true,
         phone:p,
-        name:String(r[1]||'').trim(),
-        address:String(r[2]||'').trim(),
-        note:String(r[3]||'').trim(),
+        name:String(r[13]||'').trim(),
+        address:String(r[14]||'').trim(),
+        note:cleanNote,
         lat,
         lng,
-        acc:r[6]!==''&&r[6]!==null&&r[6]!==undefined?Number(r[6]):'',
-        map:String(r[7]||'').trim()||('https://maps.google.com/?q='+lat+','+lng),
-        updatedAt:fmtDateCell(r[8]),
-        updatedBy:String(r[9]||'').trim(),
-        source:'KhachHang'
+        acc:r[10]!==''&&r[10]!==null&&r[10]!==undefined?Number(r[10]):'',
+        map:String(r[11]||'').trim()||('https://maps.google.com/?q='+lat+','+lng),
+        updatedAt:fmtDateCell(r[7]||r[6]),
+        updatedBy:String(r[3]||'').trim(),
+        source:'DonHang'
       };
-    }
-  }
-
-  // Nếu SĐT nào chưa có trong KhachHang thì tìm ngược trong DonHang (lấy bản ghi có GPS mới nhất)
-  const missing=phones.filter(p=>!results[p]);
-  if(missing.length){
-    const missSet={};
-    missing.forEach(p=>{missSet[p]=true;});
-    const ds=sheet();
-    const last=ds.getLastRow();
-    if(last>1){
-      const cols=Math.min(Math.max(ds.getLastColumn(),12),13);
-      const rows=ds.getRange(2,1,last-1,cols).getValues();
-      for(let i=rows.length-1;i>=0;i--){
-        const r=rows[i];
-        const p=normalizePhone(r[1]);
-        if(!p||!missSet[p]||results[p]) continue;
-        const lat=Number(r[8]), lng=Number(r[9]);
-        if(!validCoord(lat,lng)) continue;
-        results[p]={
-          found:true,
-          phone:p,
-          name:'',
-          address:'',
-          note:String(r[12]||'').trim(),
-          lat,
-          lng,
-          acc:r[10]!==''&&r[10]!==null&&r[10]!==undefined?Number(r[10]):'',
-          map:String(r[11]||'').trim()||('https://maps.google.com/?q='+lat+','+lng),
-          updatedAt:fmtDateCell(r[7]||r[6]),
-          updatedBy:String(r[3]||'').trim(),
-          source:'DonHang'
-        };
+      if(isKeptOld){
+        if(!fallback[p]) fallback[p]=entry;
+      }else{
+        results[p]=entry;
       }
     }
   }
 
   phones.forEach(p=>{
-    if(!results[p]) results[p]={found:false,phone:p};
+    if(!results[p]) results[p]=fallback[p]||{found:false,phone:p};
   });
   return {results};
 }
 
-function upsertCustomerInternal(info,u,allowUpdateExisting){
-  const cs=customerSheet(true);
-  const phone=info.phone;
-  const rowNum=findInColA(cs,phone);
-  const ts=now();
-  if(rowNum>0){
-    if(!allowUpdateExisting){
-      const oldRow=cs.getRange(rowNum,1,1,CUST_HEAD.length).getValues()[0];
-      return {
-        status:'kept',
-        customer:{
-          phone,
-          name:String(oldRow[1]||'').trim(),
-          address:String(oldRow[2]||'').trim(),
-          note:String(oldRow[3]||'').trim(),
-          lat:Number(oldRow[4]),
-          lng:Number(oldRow[5]),
-          acc:oldRow[6]!==''&&oldRow[6]!==null&&oldRow[6]!==undefined?Number(oldRow[6]):'',
-          map:String(oldRow[7]||'').trim(),
-          updatedAt:fmtDateCell(oldRow[8]),
-          updatedBy:String(oldRow[9]||'').trim()
-        }
-      };
-    }
-    const oldRow=cs.getRange(rowNum,1,1,CUST_HEAD.length).getValues()[0];
-    const name=info.name||String(oldRow[1]||'').trim();
-    const address=info.address||String(oldRow[2]||'').trim();
-    const note=info.note!==undefined&&info.note!==''?info.note:String(oldRow[3]||'').trim();
-    cs.getRange(rowNum,1,1,4).setNumberFormat('@');
-    cs.getRange(rowNum,9,1,2).setNumberFormat('@');
-    cs.getRange(rowNum,1,1,CUST_HEAD.length).setValues([[phone,name,address,note,info.gps.lat,info.gps.lng,info.gps.acc,info.gps.map,ts,u.name]]);
-    return {
-      status:'updated',
-      customer:{phone,name,address,note,lat:info.gps.lat,lng:info.gps.lng,acc:info.gps.acc,map:info.gps.map,updatedAt:ts,updatedBy:u.name}
-    };
-  }
-  const n=cs.getLastRow()+1;
-  cs.getRange(n,1,1,4).setNumberFormat('@');
-  cs.getRange(n,9,1,2).setNumberFormat('@');
-  cs.getRange(n,1,1,CUST_HEAD.length).setValues([[phone,info.name||'',info.address||'',info.note||'',info.gps.lat,info.gps.lng,info.gps.acc,info.gps.map,ts,u.name]]);
-  return {
-    status:'created',
-    customer:{phone,name:info.name||'',address:info.address||'',note:info.note||'',lat:info.gps.lat,lng:info.gps.lng,acc:info.gps.acc,map:info.gps.map,updatedAt:ts,updatedBy:u.name}
-  };
-}
-
-// Module 4: Thêm mới hoặc cập nhật khách hàng nhập tay (GPS bắt theo máy)
+// Module 4: Thêm mới hoặc cập nhật khách hàng ngay trong trang DonHang (Trạng thái = 'Khách hàng', không lẫn vào báo cáo đơn)
 function saveCustomer(q,u){
   const rawPhone=String(q.phone||'').trim();
   if(rawPhone.includes('*')) throw new Error('SĐT đang bị che dấu *, vui lòng nhập đủ số');
@@ -385,9 +305,41 @@ function saveCustomer(q,u){
   const name=sanitizeText(q.customerName||q.custName||'',120);
   const address=sanitizeText(q.address||'',250);
   const note=sanitizeText(q.note||'',300);
-  const allowOverwrite=q.overwrite!==false;
-  const res=upsertCustomerInternal({phone,name,address,note,gps},u,allowOverwrite);
-  return {customer:res.customer,customerStatus:res.status};
+
+  const s=sheet();
+  ensureDonHangHeaders(s);
+  const custCode='KH-'+phone;
+  const existRow=findInColA(s,custCode);
+  const hadBefore=lookupCustomers({phones:[phone]}).results[phone].found;
+  const ts=now();
+
+  if(existRow>0){
+    const old=s.getRange(existRow,1,1,HEAD.length).getValues()[0];
+    const finalNote=note||String(old[12]||'').trim();
+    const finalName=name||String(old[13]||'').trim();
+    const finalAddr=address||String(old[14]||'').trim();
+    const createdAt=fmtDateCell(old[6])||ts;
+    s.getRange(existRow,1,1,2).setNumberFormat('@');
+    s.getRange(existRow,3,1,1).setNumberFormat('#,##0');
+    s.getRange(existRow,7,1,2).setNumberFormat('@');
+    s.getRange(existRow,13,1,3).setNumberFormat('@');
+    s.getRange(existRow,1,1,HEAD.length).setValues([[custCode,phone,0,u.name,'Khách hàng','',createdAt,ts,gps.lat,gps.lng,gps.acc,gps.map,finalNote,finalName,finalAddr]]);
+    return {
+      customer:{phone,name:finalName,address:finalAddr,note:finalNote,lat:gps.lat,lng:gps.lng,acc:gps.acc,map:gps.map,updatedAt:ts,updatedBy:u.name},
+      customerStatus:'updated'
+    };
+  }
+
+  const n=s.getLastRow()+1;
+  s.getRange(n,1,1,2).setNumberFormat('@');
+  s.getRange(n,3,1,1).setNumberFormat('#,##0');
+  s.getRange(n,7,1,2).setNumberFormat('@');
+  s.getRange(n,13,1,3).setNumberFormat('@');
+  s.getRange(n,1,1,HEAD.length).setValues([[custCode,phone,0,u.name,'Khách hàng','',ts,ts,gps.lat,gps.lng,gps.acc,gps.map,note,name,address]]);
+  return {
+    customer:{phone,name,address,note,lat:gps.lat,lng:gps.lng,acc:gps.acc,map:gps.map,updatedAt:ts,updatedBy:u.name},
+    customerStatus:hadBefore?'updated':'created'
+  };
 }
 
 function validateOrderFields(q){
@@ -404,36 +356,37 @@ function validateOrderFields(q){
   return {code,phone,amount};
 }
 
-// Module 1: Lưu đơn Thành công (GPS + hình thức thu + ghi chú vị trí) và đồng bộ danh bạ KhachHang
+// Module 1: Lưu đơn Thành công (GPS + hình thức thu + ghi chú vị trí + tên/địa chỉ) trực tiếp vào DonHang
 function save(q,u){
   const {code,phone,amount}=validateOrderFields(q);
   if(!METHODS.includes(q.method)) throw new Error('Chọn hình thức thu hợp lệ (QR, Tiền mặt, Chuyển khoản)');
   const gps=parseGps(q);
-  const note=sanitizeText(q.note||'',300);
+  const rawNote=sanitizeText(q.note||'',300);
   const receiverName=sanitizeText(q.receiverName||'',120);
   const address=sanitizeText(q.address||'',250);
   const s=sheet();
   if(findInColA(s,code)>0) throw new Error('Mã vận đơn đã có');
-  // Đảm bảo tiêu đề cột 13 (Ghi chú vị trí) có mặt nếu Sheet cũ chỉ có 12 cột
-  if(s.getLastColumn()<13){
-    s.getRange(1,13).setValue(HEAD[12]).setFontWeight('bold');
-  }
+  ensureDonHangHeaders(s);
+
+  const prevFound=lookupCustomers({phones:[phone]}).results[phone].found;
+  const updateCust=q.updateCustomer!==false;
+  const storedNote=(!updateCust&&prevFound)?(rawNote?KEEP_OLD_TAG+' '+rawNote:KEEP_OLD_TAG):rawNote;
+  const customerStatus=!prevFound?'created':(updateCust?'updated':'kept');
+
   const n=s.getLastRow()+1, ts=now();
   s.getRange(n,1,1,2).setNumberFormat('@');
   s.getRange(n,3,1,1).setNumberFormat('#,##0');
   s.getRange(n,7,1,2).setNumberFormat('@');
-  s.getRange(n,13,1,1).setNumberFormat('@');
-  s.getRange(n,1,1,13).setValues([[code,phone,amount,u.name,'Thành công',q.method,ts,ts,gps.lat,gps.lng,gps.acc,gps.map,note]]);
-
-  const updateCust=q.updateCustomer!==false;
-  const custRes=upsertCustomerInternal({phone,name:receiverName,address,note,gps},u,updateCust);
+  s.getRange(n,13,1,3).setNumberFormat('@');
+  s.getRange(n,1,1,HEAD.length).setValues([[code,phone,amount,u.name,'Thành công',q.method,ts,ts,gps.lat,gps.lng,gps.acc,gps.map,storedNote,receiverName,address]]);
 
   return {
     order:{
       code,phone,amount,shipper:u.name,status:'Thành công',method:q.method,
-      createdAt:ts,time:ts,lat:gps.lat,lng:gps.lng,acc:gps.acc,map:gps.map,note
+      createdAt:ts,time:ts,lat:gps.lat,lng:gps.lng,acc:gps.acc,map:gps.map,
+      note:rawNote,receiverName,address
     },
-    customerStatus:custRes.status
+    customerStatus
   };
 }
 
@@ -443,7 +396,8 @@ function update(q,u){
   const s=sheet();
   const rowNum=findInColA(s,origCode);
   if(rowNum<0) throw new Error('Không tìm thấy đơn');
-  const cols=Math.min(Math.max(s.getLastColumn(),12),13);
+  ensureDonHangHeaders(s);
+  const cols=Math.min(Math.max(s.getLastColumn(),12),HEAD.length);
   const r=s.getRange(rowNum,1,1,cols).getValues()[0];
   const shipper=String(r[3]||'').trim();
   if(!u.admin&&shipper!==u.name) throw new Error('Đơn của shipper khác');
@@ -475,6 +429,8 @@ function update(q,u){
   let time=fmtDateCell(r[7]);
   let lat=r[8], lng=r[9], acc=r[10], map=String(r[11]||'').trim();
   const note=q.note!==undefined?sanitizeText(q.note,300):String(r[12]||'').trim();
+  const receiverName=q.receiverName!==undefined?sanitizeText(q.receiverName,120):String(r[13]||'').trim();
+  const address=q.address!==undefined?sanitizeText(q.address,250):String(r[14]||'').trim();
 
   if(status!=='Thành công'){
     const gps=parseGps(q);
@@ -486,11 +442,11 @@ function update(q,u){
   s.getRange(rowNum,1,1,2).setNumberFormat('@');
   s.getRange(rowNum,3,1,1).setNumberFormat('#,##0');
   s.getRange(rowNum,7,1,2).setNumberFormat('@');
-  s.getRange(rowNum,13,1,1).setNumberFormat('@');
-  s.getRange(rowNum,1,1,13).setValues([[newCode,phone,amount,shipper,status,method,createdAt,time,lat,lng,acc,map,note]]);
+  s.getRange(rowNum,13,1,3).setNumberFormat('@');
+  s.getRange(rowNum,1,1,HEAD.length).setValues([[newCode,phone,amount,shipper,status,method,createdAt,time,lat,lng,acc,map,note,receiverName,address]]);
   return {order:{
     code:newCode,phone,amount,shipper,status,method,createdAt,time,
-    acc:acc!==''&&acc!==null&&acc!==undefined?Number(acc):'',map,note
+    acc:acc!==''&&acc!==null&&acc!==undefined?Number(acc):'',map,note,receiverName,address
   }};
 }
 
@@ -511,7 +467,7 @@ function done(q,u){
   return {time:deliveredAt,map:gps.map};
 }
 
-// Module 3: Báo cáo theo khoảng ngày (fromDay..toDay) và shipper (admin xem cả nhóm/lọc shipper, user chỉ xem mình)
+// Module 3: Báo cáo chỉ tính các dòng Trạng thái = 'Thành công' (tự bỏ qua dòng 'Khách hàng' thêm tay)
 function reportOrders(u,q){
   const s=sheet(), last=s.getLastRow();
   const shippers=u.admin?getShipperNames():[u.name];
@@ -522,7 +478,7 @@ function reportOrders(u,q){
   const filterShipper=u.admin?(String(q&&q.shipper||'').trim()):u.name;
   const search=q&&typeof q.search==='string'?q.search.trim().toLowerCase():'';
 
-  const cols=Math.min(Math.max(s.getLastColumn(),12),13);
+  const cols=Math.min(Math.max(s.getLastColumn(),12),HEAD.length);
   const data=s.getRange(2,1,last-1,cols).getValues();
   const out=[];
   const seenShipper={};
@@ -532,19 +488,20 @@ function reportOrders(u,q){
     const r=data[i];
     const code=String(r[0]||'').trim();
     if(!code) continue;
+    const status=String(r[4]||'').trim();
+    if(status!=='Thành công') continue;
     const shipper=String(r[3]||'').trim();
     if(u.admin&&shipper&&!seenShipper[shipper]){seenShipper[shipper]=true;shippers.push(shipper);}
     if(!u.admin&&shipper!==u.name) continue;
     if(filterShipper&&shipper!==filterShipper) continue;
-    const status=String(r[4]||'').trim();
-    if(status!=='Thành công') continue;
     const createdAt=fmtDateCell(r[6]);
     const time=fmtDateCell(r[7]);
     const dayStr=(time||createdAt).slice(0,10);
     if(fromDay&&dayStr<fromDay) continue;
     if(toDay&&dayStr>toDay) continue;
     const phone=String(r[1]||'').trim();
-    const note=String(r[12]||'').trim();
+    const rawNote=String(r[12]||'').trim();
+    const note=rawNote.startsWith(KEEP_OLD_TAG)?rawNote.slice(KEEP_OLD_TAG.length).trim():rawNote;
     if(search){
       const hay=(code+' '+phone+' '+shipper+' '+note).toLowerCase();
       if(!hay.includes(search)) continue;
@@ -570,7 +527,7 @@ function reportOrders(u,q){
 function list(u,q){
   const s=sheet(), last=s.getLastRow();
   if(last<=1) return [];
-  const cols=Math.min(Math.max(s.getLastColumn(),12),13);
+  const cols=Math.min(Math.max(s.getLastColumn(),12),HEAD.length);
   const data=s.getRange(2,1,last-1,cols).getValues();
   const day=q&&typeof q.day==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(q.day.trim())?q.day.trim():'';
   const search=q&&typeof q.search==='string'?q.search.trim().toLowerCase():'';
@@ -579,10 +536,11 @@ function list(u,q){
     const r=data[i];
     const code=String(r[0]||'').trim();
     if(!code) continue;
+    const status=String(r[4]||'').trim();
+    if(status==='Khách hàng') continue;
     const shipper=String(r[3]||'').trim();
     if(!u.admin&&shipper!==u.name) continue;
     const phone=String(r[1]||'').trim();
-    const status=String(r[4]||'').trim();
     const createdAt=fmtDateCell(r[6]);
     const time=fmtDateCell(r[7]);
     const dayKey=time||createdAt;
@@ -593,6 +551,7 @@ function list(u,q){
       if(!dayKey.startsWith(day)) continue;
     }
     const amt=parseAmount(r[2]);
+    const rawNote=String(r[12]||'').trim();
     out.push({
       code,
       phone,
@@ -604,7 +563,7 @@ function list(u,q){
       time,
       acc:r[10]!==''&&r[10]!==null&&r[10]!==undefined?Number(r[10]):'',
       map:String(r[11]||'').trim(),
-      note:String(r[12]||'').trim()
+      note:rawNote.startsWith(KEEP_OLD_TAG)?rawNote.slice(KEEP_OLD_TAG.length).trim():rawNote
     });
   }
   return out;

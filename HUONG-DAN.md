@@ -8,17 +8,16 @@
    - Thuộc tính: `GEMINI_KEY` — Giá trị: API key lấy từ [Google AI Studio](https://aistudio.google.com/).
    - *(Tùy chọn)* `GEMINI_MODEL` — Mặc định là `gemini-3.5-flash-lite`.
 4. Quay lại trình soạn thảo, chọn hàm `setup` ở thanh công cụ trên cùng, bấm **Chạy** và cấp quyền truy cập Sheet + dịch vụ ngoài.
-   - Hàm này tạo/cập nhật 3 trang tính:
-     - `DonHang` (13 cột, gồm thêm cột **Ghi chú vị trí**)
+   - Hàm này tạo/cập nhật đúng 2 trang tính:
+     - `DonHang` (15 cột: 12 cột đơn hàng cũ + cột M `Ghi chú vị trí`, cột N `Tên khách`, cột O `Địa chỉ` — lưu chung cả đơn hàng lẫn khách thêm mới)
      - `Shipper` (3 cột: Tên, PIN, Quản lý `x`)
-     - `KhachHang` (10 cột lưu danh bạ SĐT, tên, địa chỉ, ghi chú vị trí, tọa độ GPS)
 5. Mở trang tính `Shipper`, điền danh sách tài khoản từ dòng 2 (`Tên`, `PIN` 6 số, đánh `x` ở cột C cho người quản lý).
 6. Vào **Triển khai > Triển khai mới > Ứng dụng web**:
    - Thực thi với tư cách: **Tôi**
    - Ai có quyền truy cập: **Bất kỳ ai**
    - Bấm **Triển khai** và sao chép URL dạng `https://script.google.com/macros/s/.../exec`.
 
-> Khi cập nhật `Code.gs` bản mới: dán đè `Code.gs` → chạy lại `setup()` 1 lần (để bổ sung trang `KhachHang` và tiêu đề cột `Ghi chú vị trí`, không làm mất dữ liệu cũ) → **Triển khai > Quản lý bản triển khai > Sửa > Phiên bản mới > Triển khai**.
+> Khi cập nhật `Code.gs` bản mới: dán đè `Code.gs` → chạy lại `setup()` 1 lần (để bổ sung tiêu đề 3 cột M, N, O trên trang `DonHang`, không làm mất dữ liệu cũ) → **Triển khai > Quản lý bản triển khai > Sửa > Phiên bản mới > Triển khai**.
 
 ## 2. Đưa lên GitHub Pages
 
