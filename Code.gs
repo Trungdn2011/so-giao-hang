@@ -32,7 +32,7 @@ function jsonOut(obj){
 }
 
 function doGet(){
-  return jsonOut({ok:true,service:'SoGiaoHang',version:'3.1',time:now()});
+  return jsonOut({ok:true,service:'SoGiaoHang',version:'3.2',time:now()});
 }
 
 function doPost(e){
@@ -240,7 +240,7 @@ function validCoord(lat,lng){
   return Number.isFinite(lat)&&Number.isFinite(lng)&&lat>=-90&&lat<=90&&lng>=-180&&lng<=180&&!(lat===0&&lng===0);
 }
 
-// Tra cứu 1 hoặc nhiều SĐT trực tiếp trên trang DonHang (lấy bản ghi có GPS chuẩn mới nhất)
+// Tra cứu 1 hoặc nhiều SĐT trực tiếp trên trang DonHang (lấy bản ghi có GPS chuẩn có thời gian cập nhật mới nhất)
 function lookupCustomers(q){
   const rawList=Array.isArray(q.phones)?q.phones:(q.phone?[q.phone]:[]);
   const phones=[];
@@ -258,15 +258,16 @@ function lookupCustomers(q){
   if(last>1){
     const cols=Math.min(Math.max(s.getLastColumn(),12),HEAD.length);
     const rows=s.getRange(2,1,last-1,cols).getValues();
-    for(let i=rows.length-1;i>=0;i--){
+    for(let i=0;i<rows.length;i++){
       const r=rows[i];
       const p=normalizePhone(r[1]);
-      if(!p||!seen[p]||results[p]) continue;
+      if(!p||!seen[p]) continue;
       const lat=Number(r[8]), lng=Number(r[9]);
       if(!validCoord(lat,lng)) continue;
       const rawNote=String(r[12]||'').trim();
       const isKeptOld=rawNote.startsWith(KEEP_OLD_TAG);
       const cleanNote=isKeptOld?rawNote.slice(KEEP_OLD_TAG.length).trim():rawNote;
+      const updatedAt=fmtDateCell(r[7]||r[6]);
       const entry={
         found:true,
         phone:p,
@@ -277,14 +278,14 @@ function lookupCustomers(q){
         lng,
         acc:r[10]!==''&&r[10]!==null&&r[10]!==undefined?Number(r[10]):'',
         map:String(r[11]||'').trim()||('https://maps.google.com/?q='+lat+','+lng),
-        updatedAt:fmtDateCell(r[7]||r[6]),
+        updatedAt,
         updatedBy:String(r[3]||'').trim(),
         source:'DonHang'
       };
-      if(isKeptOld){
-        if(!fallback[p]) fallback[p]=entry;
-      }else{
-        results[p]=entry;
+      const targetMap=isKeptOld?fallback:results;
+      const prev=targetMap[p];
+      if(!prev||updatedAt>=prev.updatedAt){
+        targetMap[p]=entry;
       }
     }
   }
