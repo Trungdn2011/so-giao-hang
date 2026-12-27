@@ -73,7 +73,7 @@ button.sec{background:transparent;color:var(--ink);border:1px solid var(--line)}
 .qr-canvas{display:flex;justify-content:center}
 .qr-code-txt{margin-top:8px;font-family:ui-monospace,monospace;font-weight:700;font-size:1.05rem;word-break:break-all}
 .map-box{width:100%;height:260px;border-radius:10px;border:1px solid var(--line);margin-top:6px;z-index:1;background:#dbe7df}
-.map-box.tall{height:310px}
+.map-box.tall{height:430px;max-height:62vh}
 .map-legend{display:flex;flex-wrap:wrap;gap:10px;font-size:.8rem;color:var(--muted);margin-top:6px}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:middle}
 .dot.cur{background:#0b6b47}
@@ -1011,66 +1011,71 @@ function renderSearchMap(){
     L.circleMarker([lastGps.lat,lastGps.lng],{radius:8,color:'#fff',weight:2,fillColor:'#0b6b47',fillOpacity:1})
       .bindPopup('<b>Vị trí hiện tại của bạn</b>').addTo(lg);
   }
-  let idx=0;
+  // Gom theo SĐT để nhiều ảnh cùng 1 khách không chồng đè ghim lên nhau
+  const groups=[];
+  const byPhone={};
   searchItems.forEach((it,i)=>{
     if(!it.found||!it.customer) return;
-    idx++;
-    const c=it.customer;
+    const key=it.customer.phone||String(i);
+    if(!byPhone[key]){
+      byPhone[key]={customer:it.customer,items:[it],firstIdx:i};
+      groups.push(byPhone[key]);
+    }else{
+      byPhone[key].items.push(it);
+    }
+  });
+  groups.forEach((g,gIdx)=>{
+    const idx=gIdx+1;
+    const c=g.customer;
     pts.push([c.lat,c.lng]);
-    const icon=L.divIcon({className:'',html:`<div class="num-pin">${idx}</div>`,iconSize:[26,26],iconAnchor:[13,13]});
+    const icon=L.divIcon({className:'',html:`<div class="num-pin">${idx}</div>`,iconSize:[28,28],iconAnchor:[14,14]});
     const dist=lastGps?haversineMeters(lastGps.lat,lastGps.lng,c.lat,c.lng):NaN;
+    const codes=g.items.map(x=>x.code).filter(Boolean);
+    const names=g.items.map(x=>x.receiverName).filter(Boolean);
+    const addrs=g.items.map(x=>x.address).filter(Boolean);
     const popup=`<b>#${idx} · ${esc(c.phone)}</b>`+
-      (c.name||it.receiverName?`<br>Khách: ${esc(c.name||it.receiverName)}`:'')+
-      (it.code?`<br>Mã đơn: ${esc(it.code)}`:'')+
+      (c.name||names[0]?`<br>Khách: <b>${esc(c.name||names[0])}</b>`:'')+
+      (codes.length?`<br>Mã đơn: ${esc(codes.join(', '))}`:'')+
       (c.note?`<br>Ghi chú: <b>${esc(c.note)}</b>`:'')+
-      (c.address||it.address?`<br>${esc(c.address||it.address)}`:'')+
-      (Number.isFinite(dist)?`<br>Cách bạn: ${fmtDist(dist)}`:'')+
-      `<br><a href="${esc(c.map)}" target="_blank" rel="noopener noreferrer">Mở chỉ đường Google Maps</a>`;
+      (c.address||addrs[0]?`<br>${esc(c.address||addrs[0])}`:'')+
+      (Number.isFinite(dist)?`<br>Cách bạn: ~${fmtDist(dist)}`:'')+
+      `<br><a href="tel:${esc(c.phone)}">Gọi ${esc(c.phone)}</a> · <a href="${esc(c.map)}" target="_blank" rel="noopener noreferrer">Chỉ đường Google Maps</a>`;
     const mk=L.marker([c.lat,c.lng],{icon}).bindPopup(popup).addTo(lg);
-    searchMarkerByKey[i]=mk;
+    searchMarkerByKey[g.firstIdx]=mk;
   });
   if(pts.length===1) m.setView(pts[0],17);
-  else if(pts.length>1) m.fitBounds(L.latLngBounds(pts),{padding:[32,32],maxZoom:17});
+  else if(pts.length>1) m.fitBounds(L.latLngBounds(pts),{padding:[36,36],maxZoom:17});
 }
 
+// Chỉ hiện 1 bản đồ cho tất cả vị trí tìm thấy; phần dưới chỉ hiện cảnh báo gọn cho SĐT chưa có vị trí
 function renderSearchResults(){
   const box=$('searchResults');
   if(!searchItems.length){
-    box.innerHTML='<p class="muted">Chưa có kết quả. Tải ảnh đơn hàng hoặc nhập SĐT ở trên để xem vị trí trên bản đồ.</p>';
+    box.innerHTML='';
     return;
   }
-  let pinIdx=0;
-  box.innerHTML=searchItems.map((it,i)=>{
-    if(it.found&&it.customer){
-      pinIdx++;
-      const c=it.customer;
-      const dist=lastGps?haversineMeters(lastGps.lat,lastGps.lng,c.lat,c.lng):NaN;
-      return `<div class="card">
-        <div class="row">
-          <b>#${pinIdx} · ${esc(c.phone)}</b>
-          <span class="fit"><span class="badge ok">Đã có vị trí</span></span>
-        </div>
-        ${it.code?`<div class="muted">Mã đơn: ${esc(it.code)}${it.amount!==undefined&&it.amount!==''?' · '+vnd(it.amount):''}</div>`:''}
-        ${c.name||it.receiverName?`<div>Khách: <b>${esc(c.name||it.receiverName)}</b></div>`:''}
-        ${c.note?`<div class="alert-box alert-ok">Ghi chú vị trí: <b>${esc(c.note)}</b></div>`:''}
-        ${c.address||it.address?`<div class="muted">${esc(c.address||it.address)}</div>`:''}
-        <div class="muted">${Number.isFinite(dist)?`Cách bạn ~${fmtDist(dist)} · `:''}${c.updatedAt?'Cập nhật: '+esc(c.updatedAt):''}</div>
-        <div class="row" style="margin-top:8px">
-          <button type="button" class="sec" onclick="focusSearchPin(${i})">Xem trên bản đồ</button>
-          <a href="${esc(c.map)}" target="_blank" rel="noopener noreferrer" style="text-decoration:none"><button type="button">Chỉ đường</button></a>
-        </div>
-      </div>`;
-    }
-    const reason=it.err?it.err:(it.phone?`Chưa có tọa độ GPS trong sổ cho SĐT ${it.phone}`:'Không đọc được SĐT người nhận từ ảnh '+it.fileName);
-    return `<div class="card">
-      <div class="alert-box alert-danger">
-        <b>⚠ CẢNH BÁO: Chưa có vị trí trên bản đồ</b>
-        <div>${esc(reason)}</div>
-        ${it.code?`<div class="muted">Mã đơn: ${esc(it.code)}</div>`:''}
-      </div>
-      ${it.phone?`<button type="button" class="sec" onclick="jumpToAddCustomer(${i})">+ Thêm khách ${esc(it.phone)} bằng GPS máy</button>`:''}
-    </div>`;
-  }).join('');
+  const missing=[];
+  searchItems.forEach((it,i)=>{
+    if(!it.found||!it.customer) missing.push({it,i});
+  });
+  const foundCnt=searchItems.length-missing.length;
+  let html='';
+  if(foundCnt>0){
+    html+=`<div class="muted" style="margin:4px 2px 8px">Đã ghim <b>${foundCnt}</b> vị trí lên bản đồ ở trên. Chạm vào từng ghim số để xem ghi chú, gọi khách và mở chỉ đường.</div>`;
+  }
+  if(missing.length){
+    html+=`<div class="card"><div class="alert-box alert-danger" style="margin:0">
+      <b>⚠ Cảnh báo: ${missing.length} đơn chưa có vị trí trên bản đồ</b>
+      ${missing.map(({it,i})=>{
+        const label=it.err?`${it.fileName}: ${it.err}`:(it.phone?`${it.phone}${it.code?' ('+it.code+')':''}`:`Không đọc được SĐT (${it.fileName})`);
+        return `<div class="row" style="margin-top:6px;padding-top:6px;border-top:1px dashed var(--danger)">
+          <span>${esc(label)}</span>
+          ${it.phone?`<button type="button" class="sec fit" style="min-height:32px;padding:4px 10px;font-size:.82rem;margin:0" onclick="jumpToAddCustomer(${i})">+ Thêm</button>`:''}
+        </div>`;
+      }).join('')}
+    </div></div>`;
+  }
+  box.innerHTML=html;
 }
 
 function focusSearchPin(i){
