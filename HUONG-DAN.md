@@ -8,16 +8,18 @@
    - Thuộc tính: `GEMINI_KEY` — Giá trị: API key lấy từ [Google AI Studio](https://aistudio.google.com/).
    - *(Tùy chọn)* `GEMINI_MODEL` — Mặc định là `gemini-3.5-flash-lite`.
 4. Quay lại trình soạn thảo, chọn hàm `setup` ở thanh công cụ trên cùng, bấm **Chạy** và cấp quyền truy cập Sheet + dịch vụ ngoài.
-   - Hàm này tạo/cập nhật đúng 2 trang tính:
-     - `DonHang` (15 cột: 12 cột đơn hàng cũ + cột M `Ghi chú vị trí`, cột N `Tên khách`, cột O `Địa chỉ` — lưu chung cả đơn hàng lẫn khách thêm mới)
-     - `Shipper` (3 cột: Tên, PIN, Quản lý `x`)
+   - Hàm này tạo 3 trang tính tách biệt gọn gàng:
+     - `DonHang` (7 cột: `Mã vận đơn`, `Tiền phải thu`, `Hình thức thu`, `Shipper`, `Giờ giao`, `SĐT nhận`, `Bản đồ GPS`) — phục vụ **Module 1 (Tạo QR)** và **Module 3 (Báo cáo)**.
+     - `KhachHang` (10 cột: `SĐT`, `Tên khách`, `Địa chỉ`, `Ghi chú vị trí`, `Vĩ độ`, `Kinh độ`, `Sai số (m)`, `Bản đồ`, `Cập nhật lúc`, `Người cập nhật`) — mỗi SĐT đúng 1 dòng, phục vụ **Module 2 (Tìm kiếm theo SĐT)**, **Module 4 (Thêm mới khách)** và cảnh báo lệch GPS.
+     - `Shipper` (3 cột: `Tên`, `PIN`, `Quản lý (x)`).
+   - *(Nếu Sheet đã có trang `DonHang` theo mẫu cũ 12–15 cột, hàm `setup()` sẽ **tự sao lưu sang `DonHang_Backup`** và chuyển đổi tự động toàn bộ đơn + tọa độ khách sang 2 bảng mới mà không mất dữ liệu).*
 5. Mở trang tính `Shipper`, điền danh sách tài khoản từ dòng 2 (`Tên`, `PIN` 6 số, đánh `x` ở cột C cho người quản lý).
 6. Vào **Triển khai > Triển khai mới > Ứng dụng web**:
    - Thực thi với tư cách: **Tôi**
    - Ai có quyền truy cập: **Bất kỳ ai**
    - Bấm **Triển khai** và sao chép URL dạng `https://script.google.com/macros/s/.../exec`.
 
-> Khi cập nhật `Code.gs` bản mới: dán đè `Code.gs` → chạy lại `setup()` 1 lần (để bổ sung tiêu đề 3 cột M, N, O trên trang `DonHang`, không làm mất dữ liệu cũ) → **Triển khai > Quản lý bản triển khai > Sửa > Phiên bản mới > Triển khai**.
+> Khi cập nhật `Code.gs` bản mới (`v4.0`): dán đè `Code.gs` → chạy `setup()` 1 lần (tự sao lưu `DonHang_Backup` & tách dữ liệu sang `DonHang` + `KhachHang`) → **Triển khai > Quản lý bản triển khai > Sửa > Phiên bản mới > Triển khai**.
 
 ## 2. Đưa lên GitHub Pages
 
