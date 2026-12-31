@@ -153,11 +153,11 @@ a{color:inherit}
     <div id="qrErrBox"></div>
     <div id="pending"></div>
 
-    <!-- Bản đồ chỉ hiện khi shipper chọn "Có, cập nhật lại vị trí" sau khi bấm hình thức thanh toán -->
+    <!-- Bản đồ tự hiện với SĐT mới để kiểm tra GPS, hoặc khi SĐT đã có chọn "Có, cập nhật lại vị trí" sau khi bấm hình thức thanh toán -->
     <div id="qrMapCard" class="card hide">
       <div class="row">
         <div>
-          <b id="qrMapTitle">Bản đồ lấy lại vị trí GPS</b>
+          <b id="qrMapTitle">Bản đồ kiểm tra vị trí GPS</b>
           <div id="qrMapInfo" class="muted">Đang lấy tọa độ GPS chính xác...</div>
         </div>
         <button type="button" class="sec fit" style="min-height:36px;padding:6px 10px;font-size:.84rem" onclick="refreshAllMapsGps()">Lấy lại GPS</button>
@@ -165,7 +165,7 @@ a{color:inherit}
       <div id="qrMap" class="map-box"></div>
       <div class="map-legend">
         <span><i class="dot cur"></i>Vị trí hiện tại của bạn</span>
-        <span><i class="dot old"></i>Vị trí cũ đã lưu của SĐT</span>
+        <span id="qrMapOldLegend"><i class="dot old"></i>Vị trí cũ đã lưu của SĐT</span>
       </div>
       <div id="qrMapActions" class="row" style="margin-top:10px">
         <button type="button" id="btnConfirmGpsSave" onclick="confirmPendingMapSave()">Xác nhận lưu &amp; cập nhật GPS</button>
@@ -724,7 +724,7 @@ $('pin').addEventListener('keydown',e=>{if(e.key==='Enter')login();});
 
 function updateUserHeader(){
   $('who').textContent=U&&U.name?U.name:'';
-  $('roleTxt').textContent=(U&&U.admin?'Quản lý (xem cả nhóm)':'Shipper (chỉ xem đơn mình)')+' · v3.9';
+  $('roleTxt').textContent=(U&&U.admin?'Quản lý (xem cả nhóm)':'Shipper (chỉ xem đơn mình)')+' · v3.10';
   $('repShipperWrap').classList.toggle('hide',!(U&&U.admin));
 }
 
@@ -792,7 +792,7 @@ function isImageFile(f){
 function renderPhoneCompareBox(container,foundObj,curAddr){
   if(!foundObj){container.innerHTML='';return;}
   if(!foundObj.found){
-    container.innerHTML=`<div class="muted" style="margin:4px 0">SĐT mới (${esc(foundObj.phone)})</div>`;
+    container.innerHTML=`<div class="muted" style="margin:4px 0">SĐT mới (${esc(foundObj.phone)}) · Xem bản đồ bên dưới để kiểm tra GPS</div>`;
     return;
   }
   const dist=lastGps?haversineMeters(lastGps.lat,lastGps.lng,foundObj.lat,foundObj.lng):NaN;
@@ -961,19 +961,28 @@ function addOrderCard(d,previewUrl,fileName){
     if(p.length<8){
       foundCustomer=null;
       checkPhonePromise=null;
+      el._isNewPhone=false;
+      el._newPhoneText='';
       alertBox.innerHTML='';
+      syncQrMapVisibility();
       return Promise.resolve();
     }
     alertBox.innerHTML='<div class="muted">Đang kiểm tra SĐT trên sổ...</div>';
     const prom=lookupPhonesSmart([p]).then(r=>{
       if(normalizePhoneLocal(phoneIn.value)!==p) return;
       foundCustomer=(r.results&&r.results[p])||{found:false,phone:p};
+      el._isNewPhone=!foundCustomer.found;
+      el._newPhoneText=foundCustomer.phone||p;
       if(foundCustomer.found&&foundCustomer.note&&!noteIn.value.trim()){
         noteIn.value=foundCustomer.note;
       }
       drawAlert();
+      syncQrMapVisibility();
     }).catch(()=>{
+      el._isNewPhone=false;
+      el._newPhoneText='';
       alertBox.innerHTML='';
+      syncQrMapVisibility();
     }).finally(()=>{
       if(checkPhonePromise===prom) checkPhonePromise=null;
     });
@@ -990,12 +999,15 @@ function addOrderCard(d,previewUrl,fileName){
   });
   syncQr();
   syncAmt();
-  if(d.phone&&!String(d.phone).includes('*')) checkPhone();
 
   const cleanup=()=>{
-    if(pendingSaveTask&&pendingSaveTask.cardEl===el) cancelPendingMapSave();
+    if(pendingSaveTask&&pendingSaveTask.cardEl===el){
+      pendingSaveTask=null;
+      $('gpsAskModal').classList.add('hide');
+    }
     if(previewUrl) URL.revokeObjectURL(previewUrl);
     el.remove();
+    syncQrMapVisibility();
   };
   const thumb=el.querySelector('.thumb');
   if(thumb) thumb.onclick=()=>openPreview(previewUrl);
@@ -1065,7 +1077,7 @@ function addOrderCard(d,previewUrl,fileName){
       if(Number.isFinite(dist)&&dist>GPS_DIFF_WARN_METERS) desc+=` Vị trí hiện tại đang lệch ${fmtDist(dist)}.`;
       if(addrDiff) desc+=` Địa chỉ trên bill khác với địa chỉ cũ.`;
       desc+=' Bạn có muốn cập nhật lại vị trí GPS mới cho SĐT này không?';
-      pendingSaveTask={cardEl:el,code:code.toUpperCase(),method,foundCustomer,executeSave};
+      pendingSaveTask={cardEl:el,code:code.toUpperCase(),method,foundCustomer,executeSave,awaitingMap:false};
       $('gpsAskDesc').textContent=desc;
       $('gpsAskModal').classList.remove('hide');
     }else{
@@ -1074,11 +1086,42 @@ function addOrderCard(d,previewUrl,fileName){
   });
 
   $('pending').prepend(el);
+  if(d.phone&&!String(d.phone).includes('*')) checkPhone();
+}
+
+function syncQrMapVisibility(){
+  const card=$('qrMapCard');
+  if(!card) return;
+  const actions=$('qrMapActions');
+  const oldLeg=$('qrMapOldLegend');
+  if(pendingSaveTask&&pendingSaveTask.awaitingMap){
+    qrCompareTarget=pendingSaveTask.foundCustomer&&pendingSaveTask.foundCustomer.found?pendingSaveTask.foundCustomer:null;
+    $('qrMapTitle').textContent=`Cập nhật vị trí GPS cho đơn ${pendingSaveTask.code} (${pendingSaveTask.method})`;
+    if(actions) actions.classList.remove('hide');
+    if(oldLeg) oldLeg.classList.toggle('hide',!qrCompareTarget);
+    card.classList.remove('hide');
+    updateQrMap();
+    return;
+  }
+  const pendingCards=[...($('pending')?$('pending').children:[])];
+  const newPhoneCard=pendingCards.find(c=>c._isNewPhone);
+  if(newPhoneCard){
+    qrCompareTarget=null;
+    $('qrMapTitle').textContent=`Bản đồ kiểm tra vị trí SĐT mới${newPhoneCard._newPhoneText?' ('+newPhoneCard._newPhoneText+')':''}`;
+    if(actions) actions.classList.add('hide');
+    if(oldLeg) oldLeg.classList.add('hide');
+    card.classList.remove('hide');
+    updateQrMap();
+    return;
+  }
+  qrCompareTarget=null;
+  card.classList.add('hide');
 }
 
 function closeGpsAskModal(){
   $('gpsAskModal').classList.add('hide');
   pendingSaveTask=null;
+  syncQrMapVisibility();
 }
 
 function answerUpdateGps(wantUpdate){
@@ -1087,39 +1130,36 @@ function answerUpdateGps(wantUpdate){
   if(!task) return;
   if(!wantUpdate){
     pendingSaveTask=null;
+    syncQrMapVisibility();
     task.executeSave(task.method,false,false);
     return;
   }
   // Chọn Có -> mở bản đồ để lấy lại GPS chính xác rồi mới bấm xác nhận lưu
-  qrCompareTarget=task.foundCustomer&&task.foundCustomer.found?task.foundCustomer:null;
+  task.awaitingMap=true;
+  syncQrMapVisibility();
   const card=$('qrMapCard');
-  $('qrMapTitle').textContent=`Cập nhật vị trí GPS cho đơn ${task.code} (${task.method})`;
-  card.classList.remove('hide');
-  updateQrMap();
-  card.scrollIntoView({behavior:'smooth',block:'center'});
+  if(card) card.scrollIntoView({behavior:'smooth',block:'center'});
   requestHighAccuracyGps(true).catch(e=>alert(e.message));
 }
 
 function confirmPendingMapSave(){
   const task=pendingSaveTask;
-  if(!task){$('qrMapCard').classList.add('hide');return;}
+  if(!task){syncQrMapVisibility();return;}
   const btn=$('btnConfirmGpsSave');
   btn.disabled=true;btn.textContent='Đang lưu...';
   task.executeSave(task.method,true,false).then(ok=>{
     btn.disabled=false;btn.textContent='Xác nhận lưu & cập nhật GPS';
     if(ok){
       pendingSaveTask=null;
-      qrCompareTarget=null;
-      $('qrMapCard').classList.add('hide');
+      syncQrMapVisibility();
     }
   });
 }
 
 function cancelPendingMapSave(){
   pendingSaveTask=null;
-  qrCompareTarget=null;
   $('gpsAskModal').classList.add('hide');
-  $('qrMapCard').classList.add('hide');
+  syncQrMapVisibility();
 }
 
 // ========== MODULE 2: TÌM KIẾM (HÀNG ĐỢI NHIỀU ẢNH -> 1 BẢN ĐỒ) ==========
